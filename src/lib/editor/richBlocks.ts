@@ -34,13 +34,25 @@ export function richBlocksToTipTapDoc(raw: RichBlock[] | string | null | undefin
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
     const textAlign = (block.alignment || 'LEFT').toLowerCase();
-    const textNode = block.text ? [{ type: 'text', text: block.text }] : undefined;
+    const inlineContent: JSONContent[] | undefined =
+      Array.isArray(block.tiptapContent) && block.tiptapContent.length > 0
+        ? (block.tiptapContent as JSONContent[])
+        : block.text
+          ? [{ type: 'text', text: block.text }]
+          : undefined;
+    const textNode = inlineContent;
 
     switch (block.type) {
       case 'HEADING':
         content.push({
           type: 'heading',
-          attrs: { level: block.level || 2, textAlign },
+          attrs: {
+            level: block.level || 2,
+            textAlign,
+            ...(block.lineHeight ? { lineHeight: block.lineHeight } : {}),
+            ...(block.spaceBefore ? { spaceBefore: block.spaceBefore } : {}),
+            ...(block.spaceAfter ? { spaceAfter: block.spaceAfter } : {}),
+          },
           content: textNode,
         });
         break;
@@ -85,7 +97,7 @@ export function richBlocksToTipTapDoc(raw: RichBlock[] | string | null | undefin
         const imgCaption = block.imageCaption ?? block.caption ?? '';
         const imgAlign = block.imageAlignment ?? block.alignment ?? 'CENTER';
         const wrapMode = block.wrapMode || 'BREAK';
-        const imageNode: JSONContent = {
+        content.push({
           type: 'image',
           attrs: {
             src: resolveMediaUrl(block.imageUri),
@@ -96,31 +108,18 @@ export function richBlocksToTipTapDoc(raw: RichBlock[] | string | null | undefin
             wrapMode,
             customWidthPx: block.customWidthPx ?? null,
           },
-        };
-        if (wrapMode === 'WRAP_LEFT' || wrapMode === 'WRAP_RIGHT' || wrapMode === 'INLINE') {
-          const nextBlock = blocks[i + 1];
-          const pContent: JSONContent[] = [imageNode];
-          if (nextBlock && nextBlock.type === 'PARAGRAPH' && nextBlock.text) {
-            pContent.push({ type: 'text', text: nextBlock.text });
-            i++; // merged into same paragraph so float wraps cleanly
-          }
-          content.push({
-            type: 'paragraph',
-            attrs: { textAlign: nextBlock?.alignment?.toLowerCase() || 'left' },
-            content: pContent,
-          });
-        } else {
-          content.push({
-            type: 'paragraph',
-            content: [imageNode],
-          });
-        }
+        });
         break;
       }
       default:
         content.push({
           type: 'paragraph',
-          attrs: { textAlign },
+          attrs: {
+            textAlign,
+            ...(block.lineHeight ? { lineHeight: block.lineHeight } : {}),
+            ...(block.spaceBefore ? { spaceBefore: block.spaceBefore } : {}),
+            ...(block.spaceAfter ? { spaceAfter: block.spaceAfter } : {}),
+          },
           content: textNode,
         });
         break;
@@ -162,7 +161,11 @@ export function tipTapDocToRichBlocks(doc: JSONContent): RichBlock[] {
           type: 'HEADING',
           level: Number(node.attrs?.level || 2),
           text: extractText(node),
+          tiptapContent: Array.isArray(node.content) ? (node.content as Record<string, unknown>[]) : null,
           alignment: toAlignment(node.attrs?.textAlign),
+          lineHeight: (node.attrs?.lineHeight as string | null) || null,
+          spaceBefore: (node.attrs?.spaceBefore as string | null) || null,
+          spaceAfter: (node.attrs?.spaceAfter as string | null) || null,
         });
         break;
       case 'blockquote':
@@ -224,7 +227,11 @@ export function tipTapDocToRichBlocks(doc: JSONContent): RichBlock[] {
             id: makeId(),
             type: 'PARAGRAPH',
             text: extractText(node),
+            tiptapContent: Array.isArray(node.content) ? (node.content as Record<string, unknown>[]) : null,
             alignment: toAlignment(node.attrs?.textAlign),
+            lineHeight: (node.attrs?.lineHeight as string | null) || null,
+            spaceBefore: (node.attrs?.spaceBefore as string | null) || null,
+            spaceAfter: (node.attrs?.spaceAfter as string | null) || null,
           });
         } else {
           let textBuffer = '';
@@ -235,6 +242,9 @@ export function tipTapDocToRichBlocks(doc: JSONContent): RichBlock[] {
                 type: 'PARAGRAPH',
                 text: textBuffer,
                 alignment: toAlignment(node.attrs?.textAlign),
+                lineHeight: (node.attrs?.lineHeight as string | null) || null,
+                spaceBefore: (node.attrs?.spaceBefore as string | null) || null,
+                spaceAfter: (node.attrs?.spaceAfter as string | null) || null,
               });
               textBuffer = '';
             }

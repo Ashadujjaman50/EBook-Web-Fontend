@@ -29,6 +29,7 @@ export default function ChapterEditorPage() {
     queryKey: ['sync-pull'],
     queryFn: () => pullSyncData(0),
     enabled: Boolean(user),
+    refetchOnMount: 'always',
   });
 
   const book = (data?.books || []).find((b) => b.id === params.bookId && !b.isDeleted);

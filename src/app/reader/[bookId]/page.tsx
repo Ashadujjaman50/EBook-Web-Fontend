@@ -1,15 +1,16 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ChevronLeft, ChevronRight, FileEdit, Lock } from 'lucide-react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { useState } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { PinUnlockModal } from '@/components/books/PinUnlockModal';
-import { resolveMediaUrl, pullSyncData } from '@/lib/api/client';
+import { pullSyncData, pushBook, pushChapter, resolveMediaUrl } from '@/lib/api/client';
 import { resolveFontFamilyCss } from '@/lib/fonts';
 import { parseRichBlocks } from '@/lib/editor/richBlocks';
 import { useAkhorStore, type WebPaperTheme } from '@/store/useAkhorStore';
+import type { SyncPullResponse } from '@/types/akhor';
 
 const READER_THEMES: Record<WebPaperTheme, { bg: string; fg: string; label: string }> = {
   LIGHT: { bg: '#F5F5EF', fg: '#252B26', label: 'Paper Light' },
@@ -17,8 +18,11 @@ const READER_THEMES: Record<WebPaperTheme, { bg: string; fg: string; label: stri
   DARK: { bg: '#18201B', fg: '#D7E0D4', label: 'Night Ink' },
 };
 
-export default function ReaderPage() {
+function ReaderPageContent() {
   const params = useParams<{ bookId: string }>();
+  const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
+  const requestedChapterId = searchParams.get('chapter');
   const user = useAkhorStore((s) => s.user);
   const preferences = useAkhorStore((s) => s.preferences);
   const paperTheme = useAkhorStore((s) => s.webPaperTheme);
@@ -27,6 +31,8 @@ export default function ReaderPage() {
   const setUnlockedPrivate = useAkhorStore((s) => s.setUnlockedPrivate);
   const [chapterIndex, setChapterIndex] = useState(0);
   const [showPinModal, setShowPinModal] = useState(false);
+  const initializedKeyRef = useRef<string | null>(null);
+  const syncedChapterRef = useRef<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['sync-pull'],
@@ -39,7 +45,96 @@ export default function ReaderPage() {
     .filter((c) => c.bookId === params.bookId && !c.isDeleted)
     .sort((a, b) => a.chapterNumber - b.chapterNumber);
 
+  // Initialize starting chapter from ?chapter=<id> (or lastReadChapterId)
+  useEffect(() => {
+    if (chapters.length === 0) return;
+    const initKey = `${params.bookId}:${requestedChapterId || ''}`;
+    if (initializedKeyRef.current === initKey) return;
+    initializedKeyRef.current = initKey;
+
+    if (requestedChapterId) {
+      const idx = chapters.findIndex((c) => c.id === requestedChapterId);
+      if (idx >= 0) {
+        setChapterIndex(idx);
+        return;
+      }
+    }
+    if (book?.lastReadChapterId) {
+      const idx = chapters.findIndex((c) => c.id === book.lastReadChapterId);
+      if (idx >= 0) {
+        setChapterIndex(idx);
+        return;
+      }
+    }
+    setChapterIndex(0);
+  }, [book?.lastReadChapterId, chapters, params.bookId, requestedChapterId]);
+
   const activeChapter = chapters[chapterIndex];
+
+  // Track & persist reading progress (chapter.isRead + book.lastReadChapterId + book.lastReadProgress)
+  useEffect(() => {
+    if (!book || !activeChapter || chapters.length === 0) return;
+    if (book.isLocked && user?.lockModeEnabled && !unlockedPrivate) return;
+
+    const readCount = chapters.filter((c) => c.isRead || c.id === activeChapter.id).length;
+    const nextProgress = Math.min(
+      1,
+      Math.max(
+        book.lastReadProgress || 0,
+        (chapterIndex + 1) / chapters.length,
+        readCount / chapters.length,
+      ),
+    );
+    const needsChapterUpdate = !activeChapter.isRead;
+    const needsBookUpdate =
+      book.lastReadChapterId !== activeChapter.id ||
+      Math.abs((book.lastReadProgress || 0) - nextProgress) > 0.001;
+
+    const syncKey = `${book.id}:${activeChapter.id}:${nextProgress.toFixed(3)}`;
+    if ((!needsChapterUpdate && !needsBookUpdate) || syncedChapterRef.current === syncKey) {
+      return;
+    }
+    syncedChapterRef.current = syncKey;
+
+    const now = Date.now();
+    const updatedChapter = {
+      ...activeChapter,
+      isRead: true,
+      version: activeChapter.version + 1,
+      updatedAt: now,
+    };
+    const updatedBook = {
+      ...book,
+      lastReadChapterId: activeChapter.id,
+      lastReadProgress: nextProgress,
+      version: book.version + 1,
+      updatedAt: now,
+    };
+
+    // Optimistic cache update so Progress Bar reflects immediately on Back
+    queryClient.setQueryData<SyncPullResponse | undefined>(['sync-pull'], (prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        books: needsBookUpdate
+          ? prev.books.map((b) => (b.id === book.id ? updatedBook : b))
+          : prev.books,
+        chapters: needsChapterUpdate
+          ? prev.chapters.map((c) => (c.id === activeChapter.id ? updatedChapter : c))
+          : prev.chapters,
+      };
+    });
+
+    void (async () => {
+      try {
+        if (needsChapterUpdate) await pushChapter(updatedChapter);
+        if (needsBookUpdate) await pushBook(updatedBook);
+      } catch {
+        // Ignore transient offline errors; optimistic state remains
+      }
+    })();
+  }, [activeChapter, book, chapterIndex, chapters, queryClient, unlockedPrivate, user?.lockModeEnabled]);
+
   const blocks = parseRichBlocks(activeChapter?.contentJson);
   const themeStyle = READER_THEMES[paperTheme];
 
@@ -159,35 +254,44 @@ export default function ReaderPage() {
               if (b.type === 'IMAGE' && b.imageUri) {
                 const imgCaption = b.imageCaption ?? b.caption;
                 const imgAlign = b.imageAlignment ?? b.alignment ?? 'CENTER';
-                const widthStyle = b.customWidthPx
-                  ? `${b.customWidthPx}px`
-                  : b.imageSize === 'SMALL'
-                    ? '42%'
-                    : b.imageSize === 'MEDIUM'
-                      ? '70%'
-                      : '100%';
+                const isFloated = b.wrapMode === 'WRAP_LEFT' || b.wrapMode === 'WRAP_RIGHT';
+                const widthStyle = isFloated
+                  ? b.customWidthPx
+                    ? `${b.customWidthPx}px`
+                    : b.imageSize === 'SMALL'
+                      ? '32%'
+                      : b.imageSize === 'MEDIUM'
+                        ? '48%'
+                        : '62%'
+                  : b.customWidthPx
+                    ? `${b.customWidthPx}px`
+                    : b.imageSize === 'SMALL'
+                      ? '42%'
+                      : b.imageSize === 'MEDIUM'
+                        ? '70%'
+                        : '100%';
                 const figureClass =
                   b.wrapMode === 'WRAP_LEFT'
-                    ? 'float-left mr-5 mb-3 max-w-[55%]'
+                    ? 'float-left mr-5 mb-2 max-w-[75%]'
                     : b.wrapMode === 'WRAP_RIGHT'
-                      ? 'float-right ml-5 mb-3 max-w-[55%]'
+                      ? 'float-right ml-5 mb-2 max-w-[75%]'
                       : imgAlign === 'LEFT'
                         ? 'my-4 text-left'
                         : imgAlign === 'RIGHT'
                           ? 'my-4 text-right'
                           : 'my-4 text-center';
                 return (
-                  <figure key={b.id} className={figureClass} style={{ width: b.wrapMode === 'BREAK' || !b.wrapMode ? undefined : widthStyle }}>
+                  <figure key={b.id} className={figureClass} style={isFloated ? { width: widthStyle } : undefined}>
                     <img
                       src={resolveMediaUrl(b.imageUri)}
                       alt={imgCaption || 'Story illustration'}
-                      style={{ width: b.wrapMode === 'BREAK' || !b.wrapMode ? widthStyle : '100%' }}
+                      style={{ width: isFloated ? '100%' : widthStyle }}
                       className={`max-h-[520px] max-w-full rounded-xl object-contain shadow-sm ${
                         imgAlign === 'CENTER' && (!b.wrapMode || b.wrapMode === 'BREAK') ? 'mx-auto' : ''
                       }`}
                     />
                     {imgCaption && imgCaption !== 'Story image' && imgCaption !== 'Image' && (
-                      <figcaption className="mt-1.5 text-sm italic opacity-75">{imgCaption}</figcaption>
+                      <figcaption className="mt-3.5 text-sm italic opacity-75">{imgCaption}</figcaption>
                     )}
                   </figure>
                 );
@@ -206,7 +310,10 @@ export default function ReaderPage() {
             <button
               type="button"
               disabled={chapterIndex === 0}
-              onClick={() => setChapterIndex((i) => Math.max(0, i - 1))}
+              onClick={() => {
+                setChapterIndex((i) => Math.max(0, i - 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-current/25 px-4 py-2 text-xs font-semibold disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -218,7 +325,10 @@ export default function ReaderPage() {
             <button
               type="button"
               disabled={chapterIndex >= chapters.length - 1}
-              onClick={() => setChapterIndex((i) => Math.min(chapters.length - 1, i + 1))}
+              onClick={() => {
+                setChapterIndex((i) => Math.min(chapters.length - 1, i + 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-current/25 px-4 py-2 text-xs font-semibold disabled:opacity-40"
             >
               পরবর্তী অধ্যায়
@@ -228,5 +338,19 @@ export default function ReaderPage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function ReaderPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center text-sm opacity-70">
+          লোড হচ্ছে...
+        </div>
+      }
+    >
+      <ReaderPageContent />
+    </Suspense>
   );
 }

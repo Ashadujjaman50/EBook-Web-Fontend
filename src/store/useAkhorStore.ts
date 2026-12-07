@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { writeCachedSession } from '@/lib/localCache';
 import type { AkhorUser, UserPreferences } from '@/types/akhor';
 
 export type WebThemeMode = 'SYSTEM' | 'LIGHT' | 'DARK';
@@ -49,7 +50,10 @@ export const useAkhorStore = create<AkhorStore>((set) => ({
   theme: 'light',
   webPaperTheme: 'LIGHT',
   unlockedPrivate: false,
-  setSession: (user, preferences = null) => set({ user, preferences }),
+  setSession: (user, preferences = null) => {
+    writeCachedSession(user, preferences);
+    set({ user, preferences });
+  },
   setAuthReady: (authReady) => set({ authReady }),
   setWebThemeMode: (mode) =>
     set(() => {

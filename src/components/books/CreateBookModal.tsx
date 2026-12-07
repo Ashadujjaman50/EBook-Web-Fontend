@@ -12,33 +12,69 @@ import { toCanonicalDrawableRef } from '@/lib/defaultPlates';
 import { useAkhorStore } from '@/store/useAkhorStore';
 import type { Book, Chapter } from '@/types/akhor';
 
-export function CreateBookModal({ onClose }: { onClose: () => void }) {
+export function CreateBookModal({
+  initialBook,
+  onClose,
+}: {
+  initialBook?: Book;
+  onClose: () => void;
+}) {
+  const isEditMode = Boolean(initialBook);
   const router = useRouter();
   const queryClient = useQueryClient();
   const user = useAkhorStore((s) => s.user);
 
-  const [title, setTitle] = useState('');
-  const [subtitle, setSubtitle] = useState('');
+  const [title, setTitle] = useState(initialBook?.title || '');
+  const [subtitle, setSubtitle] = useState(initialBook?.subtitle || '');
   const [authorName, setAuthorName] = useState(
-    user?.authorDisplayName || user?.displayName || 'Me',
+    initialBook?.authorName || user?.authorDisplayName || user?.displayName || 'Me',
   );
-  const [description, setDescription] = useState('');
-  const [bookType, setBookType] = useState<string>('NOVEL');
-  const [genre, setGenre] = useState<string>('LITERARY_FICTION');
-  const [status, setStatus] = useState<string>('IN_PROGRESS');
+  const [description, setDescription] = useState(initialBook?.description || '');
+  const [bookType, setBookType] = useState<string>(initialBook?.bookType || 'NOVEL');
+  const [genre, setGenre] = useState<string>(initialBook?.genre || 'LITERARY_FICTION');
+  const [status, setStatus] = useState<string>(
+    initialBook?.status === 'ONGOING' ? 'IN_PROGRESS' : initialBook?.status || 'IN_PROGRESS',
+  );
 
-  const [coverTemplate, setCoverTemplate] = useState('CLASSIC_SPINE');
-  const [coverColorHex, setCoverColorHex] = useState('#596B58|#FFFDF9');
-  const [coverImageUri, setCoverImageUri] = useState<string | null>(null);
+  const [coverTemplate, setCoverTemplate] = useState(
+    initialBook?.coverTemplate || 'CLASSIC_SPINE',
+  );
+  const [coverColorHex, setCoverColorHex] = useState(
+    initialBook?.coverColorHex || '#596B58|#FFFDF9',
+  );
+  const [coverImageUri, setCoverImageUri] = useState<string | null>(
+    initialBook?.coverImageUri || null,
+  );
   const [showCoverDesigner, setShowCoverDesigner] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
-    setCreating(true);
+    setSaving(true);
     try {
       const now = Date.now();
+      if (initialBook) {
+        await pushBook({
+          ...initialBook,
+          title: title.trim(),
+          subtitle: subtitle.trim(),
+          description: description.trim(),
+          genre,
+          bookType,
+          coverTemplate,
+          coverColorHex,
+          coverImageUri: coverImageUri ? toCanonicalDrawableRef(coverImageUri) : null,
+          authorName: authorName.trim() || initialBook.authorName || 'Me',
+          status,
+          version: initialBook.version + 1,
+          updatedAt: now,
+        });
+        await queryClient.invalidateQueries({ queryKey: ['sync-pull'] });
+        onClose();
+        return;
+      }
+
       const bookId = `book_${now}_${Math.random().toString(36).slice(2, 7)}`;
       const chapterId = `ch_${now}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -82,32 +118,34 @@ export function CreateBookModal({ onClose }: { onClose: () => void }) {
       onClose();
       router.push(`/editor/${bookId}/${chapterId}`);
     } finally {
-      setCreating(false);
+      setSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-4xl rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl"
+        className="w-full max-w-5xl rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-7 shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-          <h2 className="serif-font text-xl font-bold">Create New Book</h2>
+        <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
+          <h2 className="serif-font text-2xl font-bold">
+            {isEditMode ? 'Edit Book Details' : 'Create New Book'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--soft-surface)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Side-by-Side 2-Column Layout (No Scroll on Desktop) */}
-        <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-12">
+        {/* Balanced 50/50 2-Column Layout */}
+        <div className="mt-6 grid grid-cols-1 gap-8 md:grid-cols-2">
           {/* LEFT COLUMN: Cover Preview + Text Fields */}
-          <div className="space-y-3 md:col-span-5">
-            <div className="flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--elevated)] p-3.5">
+          <div className="flex flex-col justify-between gap-3.5">
+            <div className="flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--elevated)] p-4">
               <BookCoverCard
                 title={title || 'Untitled Story'}
                 subtitle={subtitle}
@@ -115,17 +153,17 @@ export function CreateBookModal({ onClose }: { onClose: () => void }) {
                 coverTemplate={coverTemplate}
                 coverColorHex={coverColorHex}
                 coverImageUri={coverImageUri}
-                className="h-36 w-24 shrink-0"
+                className="h-40 w-28 shrink-0"
               />
               <div className="min-w-0 flex-1">
-                <h3 className="serif-font text-sm font-bold">Book Cover</h3>
-                <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                <h3 className="serif-font text-base font-bold">Book Cover</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
                   Template, palette, default scene or photo.
                 </p>
                 <button
                   type="button"
                   onClick={() => setShowCoverDesigner(true)}
-                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--soft-surface)]"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--soft-surface)]"
                 >
                   <Palette className="h-3.5 w-3.5 text-[var(--primary)]" />
                   Customize Cover
@@ -139,46 +177,46 @@ export function CreateBookModal({ onClose }: { onClose: () => void }) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Book Title"
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-3.5 py-2 text-sm outline-none focus:border-[var(--primary)]"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
             />
             <input
               type="text"
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
               placeholder="Subtitle (optional)"
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-3.5 py-2 text-sm outline-none focus:border-[var(--primary)]"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
             />
             <input
               type="text"
               value={authorName}
               onChange={(e) => setAuthorName(e.target.value)}
               placeholder="Author Name (optional)"
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-3.5 py-2 text-sm outline-none focus:border-[var(--primary)]"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
             />
             <textarea
-              rows={2}
+              rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Short Description (optional)"
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-3.5 py-2 text-sm outline-none focus:border-[var(--primary)]"
+              className="w-full flex-1 rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
             />
           </div>
 
           {/* RIGHT COLUMN: Book Type, Genre, Status & Submit */}
-          <div className="flex flex-col justify-between space-y-4 md:col-span-7">
-            <div className="space-y-4">
+          <div className="flex flex-col justify-between gap-6">
+            <div className="space-y-5">
               <div>
                 <label className="text-xs font-semibold text-[var(--text-muted)]">Book Type</label>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-2">
                   {BOOK_TYPES.map((t) => (
                     <button
                       key={t.key}
                       type="button"
                       onClick={() => setBookType(t.key)}
-                      className={`rounded-xl border px-2.5 py-1 text-xs font-semibold ${
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                         bookType === t.key
                           ? 'border-[var(--primary)] bg-[var(--soft-surface)] text-[var(--primary)]'
-                          : 'border-[var(--border)] text-[var(--text-muted)]'
+                          : 'border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/50'
                       }`}
                     >
                       {t.label}
@@ -189,16 +227,16 @@ export function CreateBookModal({ onClose }: { onClose: () => void }) {
 
               <div>
                 <label className="text-xs font-semibold text-[var(--text-muted)]">Genre</label>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-2">
                   {BOOK_GENRES.map((g) => (
                     <button
                       key={g.key}
                       type="button"
                       onClick={() => setGenre(g.key)}
-                      className={`rounded-xl border px-2.5 py-1 text-xs font-semibold ${
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                         genre === g.key
                           ? 'border-[var(--primary)] bg-[var(--soft-surface)] text-[var(--primary)]'
-                          : 'border-[var(--border)] text-[var(--text-muted)]'
+                          : 'border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/50'
                       }`}
                     >
                       {g.label}
@@ -209,16 +247,16 @@ export function CreateBookModal({ onClose }: { onClose: () => void }) {
 
               <div>
                 <label className="text-xs font-semibold text-[var(--text-muted)]">Status</label>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-2">
                   {BOOK_STATUSES.map((s) => (
                     <button
                       key={s.key}
                       type="button"
                       onClick={() => setStatus(s.key)}
-                      className={`rounded-xl border px-3 py-1 text-xs font-semibold ${
+                      className={`rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
                         status === s.key
                           ? 'border-[var(--primary)] bg-[var(--soft-surface)] text-[var(--primary)]'
-                          : 'border-[var(--border)] text-[var(--text-muted)]'
+                          : 'border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/50'
                       }`}
                     >
                       {s.label}
@@ -230,10 +268,16 @@ export function CreateBookModal({ onClose }: { onClose: () => void }) {
 
             <button
               type="submit"
-              disabled={creating || !title.trim()}
-              className="w-full rounded-xl bg-[var(--primary)] py-3 text-sm font-semibold text-[var(--surface)] hover:bg-[var(--primary-hover)] disabled:opacity-60"
+              disabled={saving || !title.trim()}
+              className="w-full rounded-xl bg-[#596B58] py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#495948] disabled:opacity-75"
             >
-              {creating ? 'Creating Book...' : 'Create Book & Start Writing'}
+              {isEditMode
+                ? saving
+                  ? 'Saving Changes...'
+                  : 'Save Changes'
+                : saving
+                  ? 'Creating Book...'
+                  : 'Create Book & Start Writing'}
             </button>
           </div>
         </div>

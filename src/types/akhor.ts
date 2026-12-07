@@ -54,6 +54,10 @@ export interface RichBlock {
   text?: string;
   level?: number;
   alignment?: BlockAlignment;
+  lineHeight?: string | null;
+  spaceBefore?: string | null;
+  spaceAfter?: string | null;
+  tiptapContent?: Record<string, unknown>[] | null;
   imageUri?: string;
   caption?: string | null;
   imageCaption?: string | null;

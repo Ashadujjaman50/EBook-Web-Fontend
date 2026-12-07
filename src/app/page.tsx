@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { PinUnlockModal } from '@/components/books/PinUnlockModal';
 import { AppShell } from '@/components/layout/AppShell';
 import { pullSyncData } from '@/lib/api/client';
+import { BOOK_GENRES } from '@/lib/bookMeta';
 import { useAkhorStore } from '@/store/useAkhorStore';
 
 export default function DashboardPage() {
@@ -138,6 +139,9 @@ export default function DashboardPage() {
             .sort((a, b) => a.chapterNumber - b.chapterNumber);
           const targetChapter =
             bookChapters.find((c) => c.id === book.lastEditedChapterId) || bookChapters[0];
+          const genreLabel =
+            BOOK_GENRES.find((g) => g.key === book.genre)?.label ||
+            book.genre.replace(/_/g, ' ');
 
           return (
             <div
@@ -147,7 +151,7 @@ export default function DashboardPage() {
               <div>
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <span className="rounded-full bg-[var(--soft-surface)] px-2.5 py-0.5 text-xs font-semibold text-[var(--primary)]">
-                    {book.genre}
+                    {genreLabel}
                   </span>
                   <span className="text-xs text-[var(--text-muted)]">
                     {bookChapters.length} চ্যাপ্টার

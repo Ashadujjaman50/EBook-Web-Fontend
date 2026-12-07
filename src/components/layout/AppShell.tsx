@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { WEB_SESSION_TOKEN_KEY } from '@/lib/api/client';
 import { signOutFirebase } from '@/lib/firebase';
+import { clearAllLocalCache } from '@/lib/localCache';
 import { useAkhorStore } from '@/store/useAkhorStore';
 
 const NAV_ITEMS = [
@@ -65,16 +66,28 @@ export function AppShell({
     };
   }, [queryClient]);
 
-  // Auto-sync every 30s while signed in and online
+  // Silent background sync every 60s when tab is visible & online (never blocks clicks)
   useEffect(() => {
     if (!user) return;
     const timer = setInterval(() => {
-      if (navigator.onLine) {
-        void queryClient.invalidateQueries({ queryKey: ['sync-pull'] });
+      if (navigator.onLine && document.visibilityState === 'visible') {
+        void queryClient.refetchQueries({ queryKey: ['sync-pull'], type: 'active' });
       }
-    }, 30_000);
+    }, 60_000);
     return () => clearInterval(timer);
   }, [queryClient, user]);
+
+  // Prefetch core navigation routes on idle so clicking sidebar tabs is instant
+  useEffect(() => {
+    if (!user) return;
+    const routes = ['/', '/library', '/studio', '/notes', '/settings'];
+    const id = window.setTimeout(() => {
+      for (const r of routes) {
+        router.prefetch(r);
+      }
+    }, 250);
+    return () => window.clearTimeout(id);
+  }, [router, user]);
 
   useEffect(() => {
     if (authReady && !user && pathname !== '/login') {
@@ -99,7 +112,7 @@ export function AppShell({
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-5">
+        <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[var(--border)] px-5">
           <div className="flex items-center gap-3">
             <img
               src="/assets/brand/akhor-logo.png"
@@ -126,7 +139,9 @@ export function AppShell({
             const active =
               item.href === '/'
                 ? pathname === '/'
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                : item.href === '/library'
+                  ? pathname === '/library' || pathname.startsWith('/books/')
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
@@ -151,6 +166,8 @@ export function AppShell({
               type="button"
               onClick={async () => {
                 localStorage.removeItem(WEB_SESSION_TOKEN_KEY);
+                clearAllLocalCache();
+                queryClient.clear();
                 await signOutFirebase();
                 router.replace('/login');
               }}

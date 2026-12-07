@@ -2,7 +2,7 @@
 
 import HorizontalRule from '@tiptap/extension-horizontal-rule';
 import Image, { type ImageOptions } from '@tiptap/extension-image';
-import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
+import { Extension, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import {
   AlignCenter,
   AlignLeft,
@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BlockAlignment, ImageSize } from '@/types/akhor';
 
 type WrapMode = 'BREAK' | 'WRAP_LEFT' | 'WRAP_RIGHT' | 'INLINE';
@@ -25,26 +25,69 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
   const wrapMode = (node.attrs.wrapMode as WrapMode) || 'BREAK';
   const customWidthPx = node.attrs.customWidthPx ? Number(node.attrs.customWidthPx) : null;
 
+  const [menuOpen, setMenuOpen] = useState(selected);
   const [editingCaption, setEditingCaption] = useState(false);
   const [captionDraft, setCaptionDraft] = useState(caption);
+  const imageBoxRef = useRef<HTMLDivElement | null>(null);
+  const captionBoxRef = useRef<HTMLDivElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
-  const widthStyle = customWidthPx
-    ? `${customWidthPx}px`
-    : size === 'SMALL'
-      ? '42%'
-      : size === 'MEDIUM'
-        ? '70%'
-        : '100%';
+  useEffect(() => {
+    setMenuOpen(selected);
+    if (!selected) {
+      setEditingCaption(false);
+    }
+  }, [selected]);
+
+  useEffect(() => {
+    if (!menuOpen && !editingCaption) return;
+    function handleOutsideMouseDown(ev: MouseEvent) {
+      const target = ev.target as Node;
+      const insideImage = imageBoxRef.current?.contains(target) ?? false;
+      const insideCaption = captionBoxRef.current?.contains(target) ?? false;
+      const insideToolbar = toolbarRef.current?.contains(target) ?? false;
+      if (!insideImage && !insideCaption && !insideToolbar) {
+        setMenuOpen(false);
+        setEditingCaption(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideMouseDown, true);
+    return () => document.removeEventListener('mousedown', handleOutsideMouseDown, true);
+  }, [editingCaption, menuOpen]);
+
+  const isSelectedUi = menuOpen;
+
+  const isFloated = wrapMode === 'WRAP_LEFT' || wrapMode === 'WRAP_RIGHT';
+
+  const containerWidthStyle = isFloated
+    ? customWidthPx
+      ? `${customWidthPx}px`
+      : size === 'SMALL'
+        ? '32%'
+        : size === 'MEDIUM'
+          ? '48%'
+          : '62%'
+    : undefined;
+
+  const innerWidthStyle = isFloated
+    ? '100%'
+    : customWidthPx
+      ? `${customWidthPx}px`
+      : size === 'SMALL'
+        ? '42%'
+        : size === 'MEDIUM'
+          ? '70%'
+          : '100%';
 
   const wrapperClass =
     wrapMode === 'WRAP_LEFT'
-      ? 'float-left mr-4 mb-2 max-w-[55%]'
+      ? 'akhor-image-node float-left mr-5 mb-2 max-w-[75%]'
       : wrapMode === 'WRAP_RIGHT'
-        ? 'float-right ml-4 mb-2 max-w-[55%]'
+        ? 'akhor-image-node float-right ml-5 mb-2 max-w-[75%]'
         : wrapMode === 'INLINE'
-          ? 'inline-block align-middle mx-1'
-          : 'my-2 flex flex-col w-full';
+          ? 'akhor-image-node inline-block align-middle mx-1'
+          : 'akhor-image-node akhor-image-break my-2 flex flex-col w-full leading-none';
 
   const alignItemsClass =
     alignment === 'LEFT'
@@ -53,14 +96,23 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
         ? 'items-end text-right'
         : 'items-center text-center';
 
+  const toolbarPosClass =
+    wrapMode === 'WRAP_LEFT'
+      ? 'left-0'
+      : wrapMode === 'WRAP_RIGHT'
+        ? 'right-0'
+        : 'left-1/2 -translate-x-1/2';
+
   function startResize(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
     const startX = e.clientX;
-    const startWidth = imgRef.current?.getBoundingClientRect().width || 360;
+    const startWidth = imgRef.current?.getBoundingClientRect().width || 320;
+    const direction = wrapMode === 'WRAP_RIGHT' ? -1 : 1;
 
     function onMove(ev: MouseEvent) {
-      const nextWidth = Math.max(140, Math.min(920, Math.round(startWidth + (ev.clientX - startX))));
+      const delta = (ev.clientX - startX) * direction;
+      const nextWidth = Math.max(140, Math.min(920, Math.round(startWidth + delta)));
       updateAttributes({ customWidthPx: nextWidth });
     }
     function onUp() {
@@ -71,13 +123,32 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
     window.addEventListener('mouseup', onUp);
   }
 
+  function openCaptionEdit() {
+    setCaptionDraft(caption === 'Story image' || caption === 'Image' ? '' : caption);
+    setEditingCaption(true);
+  }
+
+  function commitCaptionEdit() {
+    const clean = captionDraft.trim();
+    updateAttributes({ title: clean, alt: clean || 'Story image' });
+    setEditingCaption(false);
+  }
+
   return (
-    <NodeViewWrapper className={`relative ${wrapperClass} ${wrapMode === 'BREAK' ? alignItemsClass : ''}`}>
+    <NodeViewWrapper
+      className={`relative ${wrapperClass} ${wrapMode === 'BREAK' ? alignItemsClass : ''}`}
+      style={containerWidthStyle ? { width: containerWidthStyle } : undefined}
+    >
       <div
+        className={`relative flex w-full flex-col ${wrapMode === 'BREAK' ? alignItemsClass : ''}`}
+      >
+      <div
+        ref={imageBoxRef}
+        onClick={() => setMenuOpen(true)}
         className={`group relative inline-block max-w-full rounded-lg leading-none transition ${
-          selected ? 'ring-2 ring-[#1A73E8]' : 'hover:ring-1 hover:ring-[var(--border)]'
+          isSelectedUi ? 'ring-2 ring-[#1A73E8]' : 'hover:ring-1 hover:ring-[var(--border)]'
         }`}
-        style={{ width: widthStyle }}
+        style={{ width: innerWidthStyle }}
       >
         <img
           ref={imgRef}
@@ -88,7 +159,7 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
         />
 
         {/* Google Docs corner resize handle when selected */}
-        {selected && (
+        {isSelectedUi && (
           <>
             <div
               onMouseDown={startResize}
@@ -104,22 +175,33 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
         )}
       </div>
 
-      {/* Caption display / inline editor */}
+      {/* Caption display (double-click to edit) / inline editor */}
+      <div ref={captionBoxRef}>
       {editingCaption ? (
-        <div className="mt-2 flex items-center gap-1.5" contentEditable={false}>
+        <div
+          className="mt-2 flex items-center gap-1.5"
+          contentEditable={false}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
           <input
             type="text"
+            autoFocus
             value={captionDraft}
             onChange={(e) => setCaptionDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitCaptionEdit();
+              } else if (e.key === 'Escape') {
+                setEditingCaption(false);
+              }
+            }}
             placeholder="Write image caption..."
-            className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs outline-none focus:border-[var(--primary)]"
+            className="min-w-[160px] flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--text-main)] outline-none focus:border-[var(--primary)]"
           />
           <button
             type="button"
-            onClick={() => {
-              updateAttributes({ title: captionDraft.trim(), alt: captionDraft.trim() || 'Image' });
-              setEditingCaption(false);
-            }}
+            onClick={commitCaptionEdit}
             className="rounded-lg bg-[var(--primary)] px-2.5 py-1 text-xs font-semibold text-[var(--surface)]"
           >
             Save
@@ -129,15 +211,27 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
         caption &&
         caption !== 'Story image' &&
         caption !== 'Image' && (
-          <p className="mt-1.5 text-xs italic text-[var(--text-muted)]">{caption}</p>
+          <div
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              openCaptionEdit();
+            }}
+            title="Double-click to edit caption"
+            className="mt-3 cursor-text text-xs leading-normal italic text-[var(--text-muted)] hover:underline"
+          >
+            {caption}
+          </div>
         )
       )}
+      </div>
 
       {/* Floating Google Docs + AKHOR Mobile Control Bar (overlay, zero layout shift) */}
-      {selected && (
+      {isSelectedUi && (
         <div
+          ref={toolbarRef}
           contentEditable={false}
-          className="absolute left-1/2 top-full z-40 mt-2 flex w-max max-w-[min(92vw,680px)] -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text-main)] shadow-xl"
+          onMouseDown={(e) => e.stopPropagation()}
+          className={`absolute top-full z-40 mt-2 flex w-max max-w-[min(92vw,680px)] flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text-main)] shadow-xl ${toolbarPosClass}`}
         >
           {/* Size Pills */}
           <div className="flex items-center gap-0.5 rounded-lg bg-[var(--elevated)] p-0.5">
@@ -238,6 +332,7 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
           </button>
         </div>
       )}
+      </div>
     </NodeViewWrapper>
   );
 }
@@ -247,10 +342,13 @@ export interface AkhorImageOptions extends ImageOptions {
 }
 
 export const AkhorImageExtension = Image.extend<AkhorImageOptions>({
+  group: 'block',
+  inline: false,
+  draggable: true,
   addOptions() {
     return {
       ...this.parent?.(),
-      inline: true,
+      inline: false,
       allowBase64: true,
       HTMLAttributes: {},
       onRequestReplaceImage: undefined,
@@ -291,5 +389,55 @@ function AkhorDividerNodeView({ deleteNode }: NodeViewProps) {
 export const AkhorDividerExtension = HorizontalRule.extend({
   addNodeView() {
     return ReactNodeViewRenderer(AkhorDividerNodeView);
+  },
+});
+
+export const AkhorSpacingExtension = Extension.create({
+  name: 'akhorSpacing',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['paragraph', 'heading'],
+        attributes: {
+          lineHeight: {
+            default: null,
+            parseHTML: (element) => element.style.lineHeight || null,
+            renderHTML: (attributes) =>
+              attributes.lineHeight ? { style: `line-height: ${attributes.lineHeight}` } : {},
+          },
+          spaceBefore: {
+            default: null,
+            parseHTML: (element) => element.style.marginTop || null,
+            renderHTML: (attributes) =>
+              attributes.spaceBefore ? { style: `margin-top: ${attributes.spaceBefore}` } : {},
+          },
+          spaceAfter: {
+            default: null,
+            parseHTML: (element) => element.style.marginBottom || null,
+            renderHTML: (attributes) =>
+              attributes.spaceAfter ? { style: `margin-bottom: ${attributes.spaceAfter}` } : {},
+          },
+        },
+      },
+    ];
+  },
+});
+
+export const AkhorFontSizeExtension = Extension.create({
+  name: 'akhorFontSize',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['textStyle'],
+        attributes: {
+          fontSize: {
+            default: null,
+            parseHTML: (element) => element.style.fontSize || null,
+            renderHTML: (attributes) =>
+              attributes.fontSize ? { style: `font-size: ${attributes.fontSize}` } : {},
+          },
+        },
+      },
+    ];
   },
 });

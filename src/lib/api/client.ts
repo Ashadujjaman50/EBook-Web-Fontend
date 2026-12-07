@@ -117,6 +117,47 @@ export async function removeDevice(deviceId: string): Promise<{ ok: boolean }> {
   });
 }
 
+export async function createBookShareLink(
+  bookId: string,
+  snapshot?: { book: Book; chapters: Chapter[] },
+): Promise<{ shareToken: string }> {
+  try {
+    return await requestJson<{ shareToken: string }>(`/api/share/${encodeURIComponent(bookId)}`, {
+      method: 'POST',
+    });
+  } catch (err) {
+    if (snapshot) {
+      const localRes = await fetch('/api/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookId,
+          book: snapshot.book,
+          chapters: snapshot.chapters,
+        }),
+      });
+      if (localRes.ok) {
+        return localRes.json() as Promise<{ shareToken: string }>;
+      }
+    }
+    throw err;
+  }
+}
+
+export async function fetchSharedBook(
+  token: string,
+): Promise<{ book: Book; chapters: Chapter[] }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/share/${encodeURIComponent(token)}`);
+    if (res.ok) return res.json();
+  } catch {
+    // fall through to local Next.js share store
+  }
+  const localRes = await fetch(`/api/share/${encodeURIComponent(token)}`);
+  if (localRes.ok) return localRes.json();
+  throw new Error('Shared book not found');
+}
+
 export async function createOrRefreshSession(
   explicitToken?: string,
   payload: {

@@ -10,7 +10,9 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import {
   AkhorDividerExtension,
+  AkhorFontSizeExtension,
   AkhorImageExtension,
+  AkhorSpacingExtension,
 } from '@/components/editor/AkhorExtensions';
 import { DEFAULT_PLATES } from '@/lib/defaultPlates';
 import { AKHOR_FONT_OPTIONS, resolveFontFamilyCss } from '@/lib/fonts';
@@ -21,6 +23,7 @@ import {
   AlignLeft,
   AlignRight,
   ArrowLeft,
+  ArrowUpDown,
   Bold,
   Check,
   ChevronDown,
@@ -50,7 +53,7 @@ import {
   richBlocksToTipTapDoc,
   tipTapDocToRichBlocks,
 } from '@/lib/editor/richBlocks';
-import type { Chapter } from '@/types/akhor';
+import type { Chapter, SyncPullResponse } from '@/types/akhor';
 
 type PageSizePreset = 'A4' | 'LETTER' | 'A5_BOOK' | 'PAGELESS';
 type MarginPreset = 'NARROW' | 'NORMAL' | 'WIDE' | 'CUSTOM';
@@ -118,6 +121,7 @@ export function DocsWritingStudio({
   }));
   const [showPageSetup, setShowPageSetup] = useState(false);
   const [showPageColorMenu, setShowPageColorMenu] = useState(false);
+  const [showSpacingMenu, setShowSpacingMenu] = useState(false);
 
   // Google Docs Image Insert State (Upload, URL, Default Plates, Copy/Paste)
   const [showImageMenu, setShowImageMenu] = useState(false);
@@ -184,13 +188,15 @@ export function DocsWritingStudio({
     extensions: [
       StarterKit.configure({ horizontalRule: false }),
       AkhorDividerExtension,
+      AkhorSpacingExtension,
+      AkhorFontSizeExtension,
       Underline,
       TextStyle,
       Color,
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       AkhorImageExtension.configure({
-        inline: true,
+        inline: false,
         allowBase64: true,
         onRequestReplaceImage: (updateAttrs) => {
           setReplaceCallback(() => updateAttrs);
@@ -256,7 +262,7 @@ export function DocsWritingStudio({
       setSaveState('saving');
       try {
         const nextVersion = versionRef.current + 1;
-        await pushChapter({
+        const savedChapter: Chapter = {
           ...chapter,
           title: titleRef.current.trim() || chapter.title,
           contentJson: blocks,
@@ -264,9 +270,17 @@ export function DocsWritingStudio({
           characterCount: counts.characterCount,
           version: nextVersion,
           updatedAt: Date.now(),
-        });
+        };
+        await pushChapter(savedChapter);
         setVersion(nextVersion);
         setSaveState('saved');
+        queryClient.setQueryData<SyncPullResponse>(['sync-pull'], (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            chapters: prev.chapters.map((c) => (c.id === savedChapter.id ? savedChapter : c)),
+          };
+        });
         void queryClient.invalidateQueries({ queryKey: ['sync-pull'] });
       } catch {
         setSaveState('error');
@@ -274,6 +288,16 @@ export function DocsWritingStudio({
     },
     [chapter, editor, queryClient],
   );
+
+  useEffect(() => {
+    if (!editor) return;
+    if (chapter.version > versionRef.current && saveState === 'saved') {
+      editor.commands.setContent(richBlocksToTipTapDoc(chapter.contentJson), false);
+      setTitle(chapter.title);
+      setVersion(chapter.version);
+      setWordStats({ words: chapter.wordCount || 0, chars: chapter.characterCount || 0 });
+    }
+  }, [chapter.characterCount, chapter.contentJson, chapter.title, chapter.version, chapter.wordCount, editor, saveState]);
 
   useEffect(() => {
     return () => {
@@ -386,8 +410,8 @@ export function DocsWritingStudio({
           </div>
         </div>
 
-        {/* 2. Sticky Google Docs Formatting Toolbar */}
-        <div className="mx-auto mt-2 flex max-w-[1320px] flex-wrap items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5">
+        {/* 2. Sticky Google Docs Formatting Toolbar (Single Line on Desktop) */}
+        <div className="mx-auto mt-2 flex max-w-[1400px] flex-wrap items-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-2 py-1.5 lg:flex-nowrap">
           <ToolbarBtn
             title="Undo"
             onClick={() => editor?.chain().focus().undo().run()}
@@ -428,7 +452,7 @@ export function DocsWritingStudio({
             aria-label="Editor Font"
             value={editorFont}
             onChange={(e) => setEditorFont(e.target.value)}
-            className="h-8 max-w-[155px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-xs font-medium outline-none"
+            className="h-8 max-w-[132px] shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface)] px-1.5 text-xs font-medium outline-none"
           >
             {AKHOR_FONT_OPTIONS.map((font) => (
               <option key={font.key} value={font.key}>
@@ -436,6 +460,52 @@ export function DocsWritingStudio({
               </option>
             ))}
           </select>
+
+          {/* Google Docs Font Size Control (- | size | +) */}
+          {(() => {
+            const rawFs = String(editor?.getAttributes('textStyle')?.fontSize || '');
+            const parsedFs = Number.parseInt(rawFs.replace('px', ''), 10);
+            const activeSize = Number.isFinite(parsedFs) ? parsedFs : 17;
+            const applyFontSize = (nextPx: number) => {
+              const clamped = Math.max(10, Math.min(72, nextPx));
+              editor?.chain().focus().setMark('textStyle', { fontSize: `${clamped}px` }).run();
+            };
+            return (
+              <div className="flex h-8 shrink-0 items-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]">
+                <button
+                  type="button"
+                  title="Decrease font size"
+                  onClick={() => applyFontSize(activeSize - 1)}
+                  className="flex h-full w-6 items-center justify-center text-xs font-bold hover:bg-[var(--soft-surface)]"
+                >
+                  −
+                </button>
+                <select
+                  aria-label="Font size"
+                  value={activeSize}
+                  onChange={(e) => applyFontSize(Number(e.target.value))}
+                  className="h-full border-x border-[var(--border)] bg-[var(--surface)] px-1 text-center text-xs font-semibold outline-none"
+                >
+                  {[10, 11, 12, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32, 36, 48].map((sz) => (
+                    <option key={sz} value={sz}>
+                      {sz}
+                    </option>
+                  ))}
+                  {![10, 11, 12, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32, 36, 48].includes(activeSize) && (
+                    <option value={activeSize}>{activeSize}</option>
+                  )}
+                </select>
+                <button
+                  type="button"
+                  title="Increase font size"
+                  onClick={() => applyFontSize(activeSize + 1)}
+                  className="flex h-full w-6 items-center justify-center text-xs font-bold hover:bg-[var(--soft-surface)]"
+                >
+                  +
+                </button>
+              </div>
+            );
+          })()}
 
           <ToolbarDivider />
 
@@ -558,6 +628,75 @@ export function DocsWritingStudio({
             <AlignJustify className="h-4 w-4" />
           </ToolbarBtn>
 
+          {/* Google Docs Line & Paragraph Spacing Menu (Per-Selected Block) */}
+          <div className="relative">
+            <ToolbarBtn
+              title="Line & Paragraph Spacing"
+              active={showSpacingMenu}
+              onClick={() => setShowSpacingMenu((v) => !v)}
+            >
+              <ArrowUpDown className="h-4 w-4" />
+            </ToolbarBtn>
+            {showSpacingMenu && (() => {
+              const activeNodeType = editor?.isActive('heading') ? 'heading' : 'paragraph';
+              const attrs = editor?.getAttributes(activeNodeType) || {};
+              const currentLh = String(attrs.lineHeight || '1.75');
+              const hasBefore = Boolean(attrs.spaceBefore && attrs.spaceBefore !== '0em' && attrs.spaceBefore !== '0px');
+              const hasAfter = attrs.spaceAfter !== '0em' && attrs.spaceAfter !== '0px';
+              const applyAttr = (patch: Record<string, string | null>) => {
+                if (!editor) return;
+                editor
+                  .chain()
+                  .focus()
+                  .updateAttributes('paragraph', patch)
+                  .updateAttributes('heading', patch)
+                  .run();
+                setShowSpacingMenu(false);
+              };
+              return (
+                <div className="absolute left-0 top-9 z-50 w-56 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 text-xs shadow-xl">
+                  {(
+                    [
+                      ['1.15', 'Single (1.15)'],
+                      ['1.5', '1.5'],
+                      ['1.75', 'Default (1.75)'],
+                      ['2', 'Double (2.0)'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => applyAttr({ lineHeight: val })}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 font-medium hover:bg-[var(--soft-surface)]"
+                    >
+                      <span>{label}</span>
+                      {currentLh === val && <Check className="h-3.5 w-3.5 text-[var(--primary)]" />}
+                    </button>
+                  ))}
+                  <div className="my-1 border-t border-[var(--border)]" />
+                  <button
+                    type="button"
+                    onClick={() => applyAttr({ spaceBefore: hasBefore ? '0em' : '0.85em' })}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 font-medium hover:bg-[var(--soft-surface)]"
+                  >
+                    <span>
+                      {hasBefore ? 'Remove space before paragraph' : 'Add space before paragraph'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyAttr({ spaceAfter: hasAfter ? '0em' : '0.85em' })}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 font-medium hover:bg-[var(--soft-surface)]"
+                  >
+                    <span>
+                      {hasAfter ? 'Remove space after paragraph' : 'Add space after paragraph'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
+          </div>
+
           <ToolbarDivider />
 
           <ToolbarBtn
@@ -590,15 +729,15 @@ export function DocsWritingStudio({
 
           <ToolbarDivider />
 
-          {/* Google Docs Insert Image Dropdown (Upload, URL, Copy/Paste) */}
-          <div className="relative">
+          {/* Google Docs Insert Image Dropdown (Icon + Arrow) */}
+          <div className="relative shrink-0">
             <button
               type="button"
+              title={uploadingImage ? 'Uploading...' : 'Insert Image'}
               onClick={() => setShowImageMenu((v) => !v)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium hover:bg-[var(--soft-surface)]"
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-xs font-medium hover:bg-[var(--soft-surface)]"
             >
-              <ImagePlus className="h-4 w-4 text-[var(--primary)]" />
-              <span>{uploadingImage ? 'Uploading...' : 'Insert Image'}</span>
+              <ImagePlus className={`h-4 w-4 text-[var(--primary)] ${uploadingImage ? 'animate-pulse' : ''}`} />
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
 
@@ -662,18 +801,18 @@ export function DocsWritingStudio({
           </div>
 
           {/* Page Color Toolbar Button */}
-          <div className="relative ml-auto">
+          <div className="relative ml-auto shrink-0">
             <button
               type="button"
               onClick={() => setShowPageColorMenu((v) => !v)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium hover:bg-[var(--soft-surface)]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-xs font-medium hover:bg-[var(--soft-surface)]"
               title="Page Color"
             >
               <span
                 className="h-3.5 w-3.5 rounded-full border border-[var(--border)]"
                 style={{ backgroundColor: paperStyle.bg }}
               />
-              <span>{paperStyle.label}</span>
+              <span className="hidden sm:inline">{paperStyle.label}</span>
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
             {showPageColorMenu && (
@@ -706,10 +845,11 @@ export function DocsWritingStudio({
           <button
             type="button"
             onClick={() => setShowPageSetup((v) => !v)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium hover:bg-[var(--soft-surface)]"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-xs font-medium hover:bg-[var(--soft-surface)]"
+            title="Page Setup"
           >
             <FileSliders className="h-4 w-4 text-[var(--primary)]" />
-            <span>Page Setup ({layout.size})</span>
+            <span>{layout.size}</span>
           </button>
 
           {/* Zoom selector */}
@@ -717,7 +857,7 @@ export function DocsWritingStudio({
             aria-label="Zoom"
             value={layout.zoom}
             onChange={(e) => setLayout((l) => ({ ...l, zoom: Number(e.target.value) }))}
-            className="h-8 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-xs font-medium outline-none"
+            className="h-8 shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface)] px-1.5 text-xs font-medium outline-none"
           >
             <option value={75}>75%</option>
             <option value={90}>90%</option>

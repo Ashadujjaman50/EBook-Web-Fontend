@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="claude:viewport-fit-sides" content="cover">
+    <title>অক্ষর ওয়েব স্টুডিও (AKHOR Web Studio)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=Noto+Serif+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode.react/3.1.0/umd/qrcode.min.js"></script>
+    <style>
+        /*
+          Design Plan:
+          - Color: Sage & Cream (Light: #F5F5EF, Primary: #596B58, Accent: #8EAA91, Dark Bg: #18201B)
+          - Type: 'Noto Serif Bengali', 'Hind Siliguri', serif / sans-serif
+          - Layout: Mobile-first responsive app layout with sidebar navigation, live preview, and QR auth modal.
+        */
+
+        :root {
+            --bg: #F5F5EF;
+            --surface: #FFFFFF;
+            --elevated: #FAFAF6;
+            --primary: #596B58;
+            --primary-hover: #465445;
+            --secondary: #8EAA91;
+            --soft-surface: #DCE5D8;
+            --text-main: #252B26;
+            --text-muted: #72786F;
+            --border: #E4E6DE;
+            --accent-warm: #C8963E;
+            --error: #BA3C3C;
+            --success: #388E3C;
+            --radius: 12px;
+            --shadow: 0 4px 20px rgba(89, 107, 88, 0.08);
+            color-scheme: light;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root:not([data-theme="light"]) {
+                --bg: #18201B;
+                --surface: #242E27;
+                --elevated: #313C33;
+                --primary: #A3B9A2;
+                --primary-hover: #B5C9B4;
+                --secondary: #829B84;
+                --soft-surface: #344337;
+                --text-main: #D7E0D4;
+                --text-muted: #A5B1A2;
+                --border: #3B483D;
+                --accent-warm: #E2B053;
+                --error: #E57373;
+                --success: #81C784;
+                --shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+                color-scheme: dark;
+            }
+        }
+
+        :root[data-theme="dark"] {
+            --bg: #18201B;
+            --surface: #242E27;
+            --elevated: #313C33;
+            --primary: #A3B9A2;
+            --primary-hover: #B5C9B4;
+            --secondary: #829B84;
+            --soft-surface: #344337;
+            --text-main: #D7E0D4;
+            --text-muted: #A5B1A2;
+            --border: #3B483D;
+            --accent-warm: #E2B053;
+            --error: #E57373;
+            --success: #81C784;
+            --shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            color-scheme: dark;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text-main);
+            font-family: 'Hind Siliguri', sans-serif;
+            min-height: 100vh;
+            padding-left: max(16px, env(safe-area-inset-left, 0px));
+            padding-right: max(16px, env(safe-area-inset-right, 0px));
+            padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0 0 auto;
+            height: env(safe-area-inset-top, 0px);
+            z-index: 100;
+            background: var(--surface);
+        }
+
+        h1, h2, h3, .serif-font {
+            font-family: 'Noto Serif Bengali', serif;
+        }
+
+        /* App Container */
+        .app-container {
+            display: flex;
+            min-height: 100vh;
+            width: 100%;
+        }
+
+        /* Sidebar */
+        aside {
+            width: 280px;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 50;
+            transition: transform 0.3s ease;
+        }
+
+        .brand-area {
+            padding: 24px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .brand-logo {
+            width: 40px;
+            height: 40px;
+            background: var(--primary);
+            color: var(--surface);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: 700;
+        }
+
+        .brand-title h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text-main);
+            line-height: 1.2;
+        }
+
+        .brand-title p {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .nav-links {
+            padding: 20px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            border-radius: var(--radius);
+            color: var(--text-muted);
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.2s;
+            cursor: pointer;
+            border: none;
+            background: none;
+            width: 100%;
+            text-align: left;
+            font-size: 0.95rem;
+        }
+
+        .nav-item:hover, .nav-item.active {
+            background: var(--soft-surface);
+            color: var(--primary);
+        }
+
+        .nav-item svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        /* Main Content Area */
+        main {
+            flex: 1;
+            margin-left: 280px;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        header.topbar {
+            height: 70px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 32px;
+            position: sticky;
+            top: 0;
+            z-index: 40;
+        }
+
+        .topbar-title {
+            font-size: 1.15rem;
+            font-weight: 600;
+        }
+
+        .user-pill {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--elevated);
+            padding: 6px 14px;
+            border-radius: 30px;
+            border: 1px solid var(--border);
+        }
+
+        .user-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--secondary);
+            color: var(--surface);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 0.85rem;
+        }
+
+        .content-body {
+            padding: 32px;
+            flex: 1;
+            max-width: 1200px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        /* Views */
+        .view-section {
+            display: none;
+        }
+        .view-section.active {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Cards & Grid */
+        .grid-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: var(--shadow);
+            transition: transform 0.2s, box-shadow 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(89, 107, 88, 0.12);
+        }
+
+        .card h3 {
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+        }
+
+        .card p {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            line-height: 1.5;
+            margin-bottom: 16px;
+        }
+
+        /* Buttons & Badges */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 20px;
+            border-radius: var(--radius);
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+            border: none;
+            transition: background 0.2s, transform 0.1s;
+            text-decoration: none;
+            font-family: 'Hind Siliguri', sans-serif;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: var(--surface);
+        }
+        .btn-primary:hover {
+            background: var(--primary-hover);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+        .btn-outline:hover {
+            background: var(--soft-surface);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .badge-success {
+            background: rgba(56, 142, 60, 0.12);
+            color: var(--success);
+        }
+        .badge-warning {
+            background: rgba(200, 150, 62, 0.12);
+            color: var(--accent-warm);
+        }
+
+        /* Alert Banner / Modal */
+        .alert-banner {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent-warm);
+            padding: 20px;
+            border-radius: var(--radius);
+            margin-bottom: 24px;
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            box-shadow: var(--shadow);
+        }
+
+        .alert-content h4 {
+            font-size: 1.05rem;
+            margin-bottom: 4px;
+        }
+
+        .alert-content p {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+        }
+
+        /* QR Login Card Preview */
+        .login-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: calc(100vh - 70px);
+            padding: 20px;
+        }
+
+        .login-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 40px;
+            max-width: 440px;
+            width: 100%;
+            text-align: center;
+            box-shadow: var(--shadow);
+        }
+
+        .qr-box {
+            background: var(--elevated);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            margin: 24px 0;
+            display: inline-block;
+        }
+
+        /* Theme Toggle */
+        .theme-switch {
+            background: none;
+            border: 1px solid var(--border);
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: var(--text-main);
+            transition: background 0.2s;
+        }
+        .theme-switch:hover {
+            background: var(--soft-surface);
+        }
+
+        /* Responsive Mobile Drawer */
+        @media (max-width: 768px) {
+            aside {
+                transform: translateX(-100%);
+            }
+            aside.open {
+                transform: translateX(0);
+            }
+            main {
+                margin-left: 0;
+            }
+            header.topbar {
+                padding: 0 16px;
+            }
+            .content-body {
+                padding: 16px;
+            }
+            .mobile-menu-btn {
+                display: flex !important;
+            }
+        }
+        .mobile-menu-btn {
+            display: none;
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: var(--text-main);
+            padding: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside id="sidebar">
+            <div class="brand-area">
+                <div class="brand-logo">অ</div>
+                <div class="brand-title">
+                    <h1>অক্ষর ওয়েব</h1>
+                    <p>অনলাইন স্টুডিও ও রিডার</p>
+                </div>
+            </div>
+
+            <div class="nav-links">
+                <button class="nav-item active" onclick="switchView('dashboard', this)">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                    ড্যাশবোর্ড
+                </button>
+                <button class="nav-item" onclick="switchView('library', this)">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                    আমার লাইব্রেরি
+                </button>
+                <button class="nav-item" onclick="switchView('editor', this)">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                    লেখা স্টুডিও (TipTap)
+                </button>
+                <button class="nav-item" onclick="switchView('login-demo', this)">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                    কিউআর ও অনলাইন গেট
+                </button>
+                <button class="nav-item" onclick="switchView('settings', this)">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    সেটিংস
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main>
+            <header class="topbar">
+                <div style="display: flex; align-items: center; gap: 16px;">
+                    <button class="mobile-menu-btn" onclick="toggleSidebar()">
+                        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    </button>
+                    <h2 class="topbar-title" id="pageTitle">ড্যাশবোর্ড ওভারভিউ</h2>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 16px;">
+                    <button class="theme-switch" onclick="toggleTheme()" title="থিম পরিবর্তন করুন">
+                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                    </button>
+                    <div class="user-pill">
+                        <div class="user-avatar">আ</div>
+                        <span style="font-size: 0.9rem; font-weight: 500;">অনলাইন ইউজার</span>
+                    </div>
+                </div>
+            </header>
+
+            <div class="content-body">
+                <!-- 1. DASHBOARD VIEW -->
+                <section id="dashboard" class="view-section active">
+                    <div class="alert-banner">
+                        <svg width="24" height="24" fill="none" stroke="var(--accent-warm)" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <div class="alert-content">
+                            <h4>সম্পূর্ণ অনলাইন মোড (Full Online Mode)</h4>
+                            <p>আপনার সকল লেখা সরাসরি ক্লাউড সার্ভারে লাইভ সিঙ্ক হচ্ছে। অফলাইন বা গেস্ট মোড সমর্থিত নয়।</p>
+                            <span class="badge badge-success">সক্রিয় সংযোগ (Connected)</span>
+                        </div>
+                    </div>
+
+                    <h3 class="serif-font" style="font-size: 1.3rem; margin-bottom: 12px;">সাম্প্রতিক প্রজেক্ট ও বইসমূহ</h3>
+                    <div class="grid-cards">
+                        <div class="card">
+                            <span class="badge badge-success" style="margin-bottom: 10px;">উপন্যাস</span>
+                            <h3>নির্বাচিত ছোটগল্প সংকলন</h3>
+                            <p>সর্বশেষ সম্পাদিত: আজ সকাল ১০:৩০ মিনিটে লাইভ সিঙ্ক হয়েছে।</p>
+                            <button class="btn btn-outline" style="width: 100%;" onclick="switchView('editor', document.querySelectorAll('.nav-item')[2])">স্টুডিওতে খুলুন</button>
+                        </div>
+                        <div class="card">
+                            <span class="badge badge-warning" style="margin-bottom: 10px;">প্রবন্ধ</span>
+                            <h3>প্রযুক্তির ছায়ায় বাংলা সাহিত্য</h3>
+                            <p>সর্বশেষ সম্পাদিত: গতকাল রাতে লাইভ সিঙ্ক হয়েছে।</p>
+                            <button class="btn btn-outline" style="width: 100%;" onclick="switchView('editor', document.querySelectorAll('.nav-item')[2])">স্টুডিওতে খুলুন</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. LIBRARY VIEW -->
+                <section id="library" class="view-section">
+                    <h3 class="serif-font" style="font-size: 1.4rem; margin-bottom: 8px;">আমার লাইব্রেরি</h3>
+                    <p style="color: var(--text-muted); margin-bottom: 20px;">আপনার ক্লাউড অ্যাকাউন্টে সংরক্ষিত সকল বই ও নোটের তালিকা।</p>
+                    <div class="grid-cards">
+                        <div class="card">
+                            <h3>রক্তিম প্রান্তর</h3>
+                            <p>স্ট্যাটাস: চলমান • চ্যাপ্টার: ১২টি</p>
+                            <button class="btn btn-primary" style="width: 100%;">পড়ুন বা এডিট করুন</button>
+                        </div>
+                        <div class="card">
+                            <h3>নিঃশব্দের সুর</h3>
+                            <p>স্ট্যাটাস: সমাপ্ত • চ্যাপ্টার: ২৪টি</p>
+                            <button class="btn btn-primary" style="width: 100%;">পড়ুন বা এডিট করুন</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. EDITOR VIEW -->
+                <section id="editor" class="view-section">
+                    <div style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 32px; box-shadow: var(--shadow);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 16px;">
+                            <h3 class="serif-font" style="font-size: 1.25rem;">অনলাইন রাইটিং স্টুডিও (TipTap Engine)</h3>
+                            <span class="badge badge-success">Auto-saved to Cloud</span>
+                        </div>
+                        <div contenteditable="true" style="min-height: 350px; outline: none; font-size: 1.1rem; line-height: 1.8; font-family: 'Noto Serif Bengali', serif; color: var(--text-main);">
+                            এখানে আপনার লেখা শুরু করুন... অক্ষর ওয়েবের লাইভ এডিটর সরাসরি পোস্টগ্রেজ ডাটাবেজে সংরক্ষিত হয়।
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. LOGIN DEMO & QR GATE VIEW -->
+                <section id="login-demo" class="view-section">
+                    <div class="login-wrapper" style="min-height: auto; padding: 0;">
+                        <div class="login-card" style="margin: 0 auto;">
+                            <h3 class="serif-font" style="font-size: 1.5rem; margin-bottom: 8px;">মোবাইল অ্যাপ ভেরিফিকেশন ও কিউআর লগইন</h3>
+                            <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 16px;">
+                                মোবাইল AKHOR অ্যাপের <strong>Settings → Link Web</strong> থেকে এই QR কোডটি স্ক্যান করুন।
+                            </p>
+                            <div class="qr-box">
+                                <div id="qrcodeContainer"></div>
+                            </div>
+                            <div style="margin-top: 16px;">
+                                <button class="btn btn-primary" style="width: 100%; margin-bottom: 10px;">Google দিয়ে সাইন-ইন করুন</button>
+                                <button class="btn btn-outline" style="width: 100%;">পুনরায় যাচাই করুন (Check Again)</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 5. SETTINGS VIEW -->
+                <section id="settings" class="view-section">
+                    <h3 class="serif-font" style="font-size: 1.4rem; margin-bottom: 16px;">অ্যাকাউন্ট ও ওয়েব সেটিংস</h3>
+                    <div class="card" style="max-width: 600px;">
+                        <h3 style="margin-bottom: 8px;">অনলাইন মোড স্ট্যাটাস</h3>
+                        <p style="margin-bottom: 16px;">মোবাইল অ্যাপ থেকে Online Mode অন থাকা বাধ্যতামূলক।</p>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid var(--border);">
+                            <span style="font-weight: 500;">Web Access Status</span>
+                            <span class="badge badge-success">Enabled (TRUE)</span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Generate QR code for demo login
+        window.addEventListener('DOMContentLoaded', () => {
+            const qrContainer = document.getElementById('qrcodeContainer');
+            if (window.QRCode && qrContainer) {
+                qrContainer.innerHTML = '';
+                new QRCode(qrContainer, {
+                    text: "https://xir0p5pqmte2ujrm0y8vm3vm.sin.prisma.build/api/auth/qr/verify?session=demo_session_123",
+                    width: 180,
+                    height: 180,
+                    colorDark: "#252B26",
+                    colorLight: "#FAFAF6",
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+            }
+        });
+
+        function switchView(viewId, element) {
+            document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+
+            document.getElementById(viewId).classList.add('active');
+            if(element) element.classList.add('active');
+
+            const titles = {
+                'dashboard': 'ড্যাশবোর্ড ওভারভিউ',
+                'library': 'আমার লাইব্রেরি',
+                'editor': 'অনলাইন রাইটিং স্টুডিও',
+                'login-demo': 'কিউআর ও অনলাইন গেট',
+                'settings': 'সেটিংস'
+            };
+            document.getElementById('pageTitle').innerText = titles[viewId] || 'অক্ষর ওয়েব স্টুডিও';
+
+            // Close mobile sidebar if open
+            document.getElementById('sidebar').classList.remove('open');
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('open');
+        }
+
+        function toggleTheme() {
+            const currentTheme = document.documentElement.getAttribute('data-theme');
+            if (currentTheme === 'dark') {
+                document.documentElement.removeAttribute('data-theme');
+            } else {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            }
+        }
+    </script>
+</body>
+</html>

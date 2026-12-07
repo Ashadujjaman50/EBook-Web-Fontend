@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #F5F5EF;
+  --surface: #FFFFFF;
+  --elevated: #FAFAF6;
+  --primary: #596B58;
+  --primary-hover: #465445;
+  --secondary: #8EAA91;
+  --soft-surface: #DCE5D8;
+  --text-main: #252B26;
+  --text-muted: #72786F;
+  --border: #E4E6DE;
+  --accent-warm: #C8963E;
+  --error: #BA3C3C;
+  --success: #388E3C;
+  --docs-canvas: #EDEFE8;
+  --shadow: 0 4px 20px rgba(89, 107, 88, 0.08);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #18201B;
+  --surface: #242E27;
+  --elevated: #313C33;
+  --primary: #A3B9A2;
+  --primary-hover: #B5C9B4;
+  --secondary: #829B84;
+  --soft-surface: #344337;
+  --text-main: #D7E0D4;
+  --text-muted: #A5B1A2;
+  --border: #3B483D;
+  --accent-warm: #E2B053;
+  --error: #E57373;
+  --success: #81C784;
+  --docs-canvas: #131915;
+  --shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text-main);
+  font-family: var(--font-hind), 'Hind Siliguri', sans-serif;
+  min-height: 100vh;
+}
+
+.serif-font {
+  font-family: var(--font-noto-serif), 'Noto Serif Bengali', var(--font-lora), serif;
+}
+
+/* Google Docs-style ProseMirror Editor */
+.akhor-docs-editor .ProseMirror {
+  outline: none;
+  min-height: 760px;
+  font-family: inherit;
+  color: inherit;
+  caret-color: currentColor;
+  font-size: 1.08rem;
+  line-height: 1.85;
+}
+
+.akhor-docs-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--text-muted);
+  opacity: 0.65;
+  pointer-events: none;
+  height: 0;
+}
+
+.akhor-docs-editor .ProseMirror h1 {
+  font-size: 1.9rem;
+  font-weight: 700;
+  margin: 0.9em 0 0.45em;
+  line-height: 1.3;
+}
+
+.akhor-docs-editor .ProseMirror h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0.85em 0 0.4em;
+  line-height: 1.35;
+}
+
+.akhor-docs-editor .ProseMirror h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0.8em 0 0.35em;
+}
+
+.akhor-docs-editor .ProseMirror p {
+  margin-bottom: 0.75em;
+}
+
+.akhor-docs-editor .ProseMirror blockquote {
+  border-left: 3px solid var(--primary);
+  padding-left: 1rem;
+  margin: 1rem 0;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.akhor-docs-editor .ProseMirror ul {
+  list-style: disc;
+  padding-left: 1.6rem;
+  margin-bottom: 0.8rem;
+}
+
+.akhor-docs-editor .ProseMirror ol {
+  list-style: decimal;
+  padding-left: 1.6rem;
+  margin-bottom: 0.8rem;
+}
+
+.akhor-docs-editor .ProseMirror hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.5rem 0;
+}
+
+.akhor-docs-editor .ProseMirror img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 0;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+}
+
+.akhor-docs-editor .ProseMirror img.ProseMirror-selectednode {
+  outline: 3px solid var(--primary);
+}

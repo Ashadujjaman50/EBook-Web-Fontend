@@ -127,7 +127,10 @@ export function CoverDesignerModal({
                     <button
                       key={t.key}
                       type="button"
-                      onClick={() => setTemplate(t.key)}
+                      onClick={() => {
+                        setTemplate(t.key);
+                        setCoverImageUri(null);
+                      }}
                       className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                         template === t.key
                           ? 'border-[var(--primary)] bg-[var(--soft-surface)] text-[var(--primary)]'

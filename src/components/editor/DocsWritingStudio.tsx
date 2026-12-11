@@ -47,7 +47,13 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { pushChapter, resolveMediaUrl, uploadMediaFile } from '@/lib/api/client';
+import {
+  deleteMediaAsset,
+  extractMediaAssetIdFromUrl,
+  pushChapter,
+  resolveMediaUrl,
+  uploadMediaFile,
+} from '@/lib/api/client';
 import {
   countWordsAndChars,
   richBlocksToTipTapDoc,
@@ -159,6 +165,18 @@ export function DocsWritingStudio({
           chapterId: chapter.id,
         });
         const src = resolveMediaUrl(asset.publicUrl || asset.remoteUrl || '');
+        if (asset.id) {
+          queryClient.setQueryData<SyncPullResponse | undefined>(['sync-pull'], (prev) => {
+            if (!prev) return prev;
+            const exists = prev.imageAssets.some((a) => a.id === asset.id);
+            return {
+              ...prev,
+              imageAssets: exists
+                ? prev.imageAssets.map((a) => (a.id === asset.id ? asset : a))
+                : [...prev.imageAssets, asset],
+            };
+          });
+        }
         if (src) {
           if (replaceCallback) {
             replaceCallback({ src, alt: asset.fileName || 'Image' });
@@ -201,6 +219,41 @@ export function DocsWritingStudio({
         onRequestReplaceImage: (updateAttrs) => {
           setReplaceCallback(() => updateAttrs);
           setShowDefaultPlatesModal(true);
+        },
+        onRemoveImage: (removedSrc) => {
+          const cached = queryClient.getQueryData<SyncPullResponse>(['sync-pull']);
+          const assetId = extractMediaAssetIdFromUrl(removedSrc, cached?.imageAssets);
+          if (!assetId) return;
+
+          // Safety check: do not delete from cloud if another book cover or other chapter still uses it
+          const usedElsewhere =
+            cached?.books?.some(
+              (b) => !b.isDeleted && b.coverImageUri && resolveMediaUrl(b.coverImageUri) === removedSrc,
+            ) ||
+            cached?.chapters?.some((c) => {
+              if (c.isDeleted || c.id === chapter.id) return false;
+              const raw = typeof c.contentJson === 'string' ? c.contentJson : JSON.stringify(c.contentJson || []);
+              return raw.includes(assetId) || raw.includes(removedSrc);
+            });
+          if (usedElsewhere) return;
+
+          void (async () => {
+            try {
+              const res = await deleteMediaAsset(assetId);
+              queryClient.setQueryData<SyncPullResponse | undefined>(['sync-pull'], (prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      imageAssets: prev.imageAssets.map((a) =>
+                        a.id === assetId ? res.asset : a,
+                      ),
+                    }
+                  : prev,
+              );
+            } catch {
+              // ignore if already deleted or external URL
+            }
+          })();
         },
       }),
       Placeholder.configure({

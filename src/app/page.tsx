@@ -24,12 +24,16 @@ export default function DashboardPage() {
 
   const allBooks = (data?.books || []).filter((b) => !b.isDeleted);
   const lockActive = Boolean(user?.lockModeEnabled) && !unlockedPrivate;
-  const visibleBooks = allBooks.filter((b) => (lockActive ? !b.isLocked : true));
+  const visibleBooks = allBooks.filter(
+    (b) => (lockActive ? !b.isLocked : true) && b.status !== 'ARCHIVED',
+  );
   const lockedCount = allBooks.filter((b) => b.isLocked).length;
 
   const chapters = (data?.chapters || []).filter((c) => !c.isDeleted);
   const totalWords = chapters.reduce((sum, c) => sum + (c.wordCount || 0), 0);
-  const ongoingCount = visibleBooks.filter((b) => b.status === 'ONGOING').length;
+  const ongoingCount = visibleBooks.filter(
+    (b) => b.status === 'IN_PROGRESS' || b.status === 'ONGOING',
+  ).length;
   const completedCount = visibleBooks.filter((b) => b.status === 'COMPLETED').length;
   const latestBook = [...visibleBooks].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
 

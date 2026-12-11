@@ -2,6 +2,8 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  BookOpen,
+  Check,
   CheckCircle2,
   ChevronRight,
   Cloud,
@@ -9,8 +11,10 @@ import {
   Laptop,
   Lock,
   LogOut,
+  Minus,
   MonitorSmartphone,
   Palette,
+  Plus,
   RefreshCw,
   Shield,
   Smartphone,
@@ -31,7 +35,7 @@ import {
 } from '@/lib/api/client';
 import { hashPinPbkdf2, verifyPinPbkdf2 } from '@/lib/crypto';
 import { signOutFirebase } from '@/lib/firebase';
-import { AKHOR_FONT_OPTIONS } from '@/lib/fonts';
+import { AKHOR_FONT_OPTIONS, resolveFontFamilyCss } from '@/lib/fonts';
 import {
   useAkhorStore,
   type WebPaperTheme,
@@ -39,7 +43,16 @@ import {
 } from '@/store/useAkhorStore';
 import type { UserPreferences } from '@/types/akhor';
 
-type SettingsTab = 'GENERAL' | 'SECURITY' | 'DEVICES';
+const READING_FONT_CARDS = [
+  { key: 'NOTO_SERIF_BENGALI', title: 'Noto Serif Bengali', subtitle: 'বাংলা সাহিত্য • Serif' },
+  { key: 'NOTO_SANS_BENGALI', title: 'Noto Sans Bengali', subtitle: 'আধুনিক বাংলা • Sans' },
+  { key: 'HIND_SILIGURI', title: 'Hind Siliguri', subtitle: 'মসৃণ পাঠ্য • Siliguri' },
+  { key: 'LORA_SERIF', title: 'Literary Serif', subtitle: 'Classic Editorial Serif' },
+  { key: 'PLUS_JAKARTA_SANS', title: 'Clean Sans', subtitle: 'Modern Clean Sans' },
+  { key: 'SYSTEM', title: 'System Font', subtitle: 'Device Default Font' },
+] as const;
+
+type SettingsTab = 'GENERAL' | 'READING' | 'SECURITY' | 'DEVICES';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -74,6 +87,7 @@ export default function SettingsPage() {
     readingFont: preferences?.readingFont || 'NOTO_SERIF_BENGALI',
     readingFontSize: preferences?.readingFontSize || 18,
     readingLineHeight: preferences?.readingLineHeight || 'NORMAL',
+    readingLineSpacingSp: preferences?.readingLineSpacingSp || 24,
     readingWidth: preferences?.readingWidth || 'COMFORTABLE',
     libraryViewMode: preferences?.libraryViewMode || 'GRID',
     librarySort: preferences?.librarySort || 'RECENTLY_UPDATED',
@@ -137,7 +151,11 @@ export default function SettingsPage() {
   }
 
   async function savePrefPatch(patch: Partial<UserPreferences>) {
-    setPrefs((prev) => ({ ...prev, ...patch }));
+    const merged: UserPreferences = { ...prefs, ...patch };
+    setPrefs(merged);
+    if (user) {
+      setSession(user, { ...(preferences || {}), ...merged });
+    }
     try {
       const res = await updateUserPreferences(patch);
       setSession(user, res.preferences);
@@ -241,6 +259,7 @@ export default function SettingsPage() {
           {(
             [
               ['GENERAL', 'সাধারণ ও থিম', Palette],
+              ['READING', 'Reading Defaults', BookOpen],
               ['SECURITY', 'অ্যাকাউন্ট ও প্রাইভেট লক', Shield],
               ['DEVICES', 'Device Management', MonitorSmartphone],
             ] as const
@@ -278,132 +297,129 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <div>
-                  <label className="text-xs font-semibold text-[var(--text-muted)]">
-                    Web Theme Mode
-                  </label>
-                  <div className="mt-2 grid grid-cols-3 gap-2">
-                    {(['SYSTEM', 'LIGHT', 'DARK'] as WebThemeMode[]).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => {
-                          setWebThemeMode(mode);
-                          showToast(`Web থিম ${mode} করা হয়েছে।`);
-                        }}
-                        className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
-                          webThemeMode === mode
-                            ? 'border-[var(--primary)] bg-[var(--soft-surface)] text-[var(--primary)]'
-                            : 'border-[var(--border)]'
-                        }`}
-                      >
-                        {mode}
-                      </button>
-                    ))}
+              <div className="space-y-5">
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-semibold text-[var(--text-muted)]">
+                      Web Theme Mode
+                    </label>
+                    <div className="mt-2 grid grid-cols-3 gap-2 rounded-2xl border border-[var(--border)] bg-[var(--elevated)] p-1">
+                      {(
+                        [
+                          ['SYSTEM', 'System'],
+                          ['LIGHT', 'Light'],
+                          ['DARK', 'Dark'],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => {
+                            setWebThemeMode(mode);
+                            showToast(`Web থিম ${label} করা হয়েছে।`);
+                          }}
+                          className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                            webThemeMode === mode
+                              ? 'bg-[var(--primary)] text-[var(--surface)] shadow-sm'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-[var(--text-muted)]">
+                      Library View
+                    </label>
+                    <div className="mt-2 grid grid-cols-2 gap-2 rounded-2xl border border-[var(--border)] bg-[var(--elevated)] p-1">
+                      {(['GRID', 'LIST'] as const).map((vm) => (
+                        <button
+                          key={vm}
+                          type="button"
+                          onClick={() => void savePrefPatch({ libraryViewMode: vm })}
+                          className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                            prefs.libraryViewMode === vm
+                              ? 'bg-[var(--primary)] text-[var(--surface)] shadow-sm'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                          }`}
+                        >
+                          {vm === 'GRID' ? 'Grid' : 'List'}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
+                {/* Reading Paper (Android App-Style Visual Swatch Cards) */}
                 <div>
                   <label className="text-xs font-semibold text-[var(--text-muted)]">
-                    Web Reader Paper Theme
+                    Reading Paper
                   </label>
-                  <div className="mt-2 grid grid-cols-3 gap-2">
-                    {(['LIGHT', 'SEPIA', 'DARK'] as WebPaperTheme[]).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => {
-                          setWebPaperTheme(mode);
-                          showToast(`Web Reader থিম ${mode} করা হয়েছে।`);
-                        }}
-                        className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
-                          webPaperTheme === mode
-                            ? 'border-[var(--primary)] bg-[var(--soft-surface)] text-[var(--primary)]'
-                            : 'border-[var(--border)]'
-                        }`}
-                      >
-                        {mode}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[var(--text-muted)]">
-                    Reader Font
-                  </label>
-                  <select
-                    value={prefs.readingFont}
-                    onChange={(e) => void savePrefPatch({ readingFont: e.target.value })}
-                    className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-3 py-2 text-xs font-semibold outline-none"
-                  >
-                    {AKHOR_FONT_OPTIONS.map((font) => (
-                      <option key={font.key} value={font.key}>
-                        {font.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[var(--text-muted)]">
-                    Reader Font Size: {prefs.readingFontSize || 18}px
-                  </label>
-                  <input
-                    type="range"
-                    min={14}
-                    max={28}
-                    step={1}
-                    value={prefs.readingFontSize || 18}
-                    onChange={(e) =>
-                      void savePrefPatch({ readingFontSize: Number(e.target.value) })
-                    }
-                    className="mt-3 w-full accent-[var(--primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[var(--text-muted)]">
-                    Line Height
-                  </label>
-                  <div className="mt-2 grid grid-cols-3 gap-2">
-                    {(['COMPACT', 'NORMAL', 'RELAXED'] as const).map((lh) => (
-                      <button
-                        key={lh}
-                        type="button"
-                        onClick={() => void savePrefPatch({ readingLineHeight: lh })}
-                        className={`rounded-xl border px-2 py-2 text-xs font-semibold ${
-                          prefs.readingLineHeight === lh
-                            ? 'border-[var(--primary)] bg-[var(--soft-surface)] text-[var(--primary)]'
-                            : 'border-[var(--border)]'
-                        }`}
-                      >
-                        {lh}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[var(--text-muted)]">
-                    Library View
-                  </label>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    {(['GRID', 'LIST'] as const).map((vm) => (
-                      <button
-                        key={vm}
-                        type="button"
-                        onClick={() => void savePrefPatch({ libraryViewMode: vm })}
-                        className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
-                          prefs.libraryViewMode === vm
-                            ? 'border-[var(--primary)] bg-[var(--soft-surface)] text-[var(--primary)]'
-                            : 'border-[var(--border)]'
-                        }`}
-                      >
-                        {vm}
-                      </button>
-                    ))}
+                  <div className="mt-2.5 grid grid-cols-3 gap-3">
+                    {(
+                      [
+                        {
+                          mode: 'LIGHT' as WebPaperTheme,
+                          label: 'Paper Light',
+                          swatchBg: '#F5F5EF',
+                          swatchFg: '#252B26',
+                          swatchBorder: '#E0E2DA',
+                        },
+                        {
+                          mode: 'SEPIA' as WebPaperTheme,
+                          label: 'Warm Sepia',
+                          swatchBg: '#F1E4CA',
+                          swatchFg: '#3B2E22',
+                          swatchBorder: '#DECBA7',
+                        },
+                        {
+                          mode: 'DARK' as WebPaperTheme,
+                          label: 'Night Ink',
+                          swatchBg: '#161E19',
+                          swatchFg: '#E6ECE5',
+                          swatchBorder: '#2C3830',
+                        },
+                      ] as const
+                    ).map((paper) => {
+                      const selected = webPaperTheme === paper.mode;
+                      return (
+                        <button
+                          key={paper.mode}
+                          type="button"
+                          onClick={() => {
+                            setWebPaperTheme(paper.mode);
+                            showToast(`Reading Paper ${paper.label} করা হয়েছে।`);
+                          }}
+                          className={`flex flex-col items-center rounded-2xl border p-2.5 transition ${
+                            selected
+                              ? 'border-2 border-[var(--primary)] bg-[var(--soft-surface)]/75'
+                              : 'border-[var(--border)] bg-[var(--elevated)] hover:border-[var(--primary)]/50'
+                          }`}
+                        >
+                          <div
+                            className="serif-font flex h-12 w-full items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold"
+                            style={{
+                              backgroundColor: paper.swatchBg,
+                              color: paper.swatchFg,
+                              borderColor: paper.swatchBorder,
+                            }}
+                          >
+                            <span>অAa</span>
+                            {selected && <Check className="h-3.5 w-3.5" />}
+                          </div>
+                          <span
+                            className={`mt-2 text-xs font-semibold ${
+                              selected ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {paper.label}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -433,7 +449,258 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {/* TAB 2: ACCOUNT & PRIVATE BOOK LOCK */}
+        {/* TAB 2: READING DEFAULTS */}
+        {activeTab === 'READING' && (
+          <div className="space-y-6">
+            <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow)]">
+              <div className="mb-4 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--soft-surface)] text-[var(--primary)]">
+                  <BookOpen className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="serif-font text-base font-bold">Reading Defaults</h3>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    রিডার ফন্ট, সাইজ, লাইন স্পেসিং ও কলামের প্রস্থ — মোবাইল ও ওয়েবে সিঙ্ক হয়।
+                  </p>
+                </div>
+              </div>
+
+              {/* Live Typography Preview Card */}
+              <div
+                className="mb-5 rounded-2xl bg-[#161E19] px-5 py-4 text-[#E6ECE5] shadow-inner"
+                style={{
+                  fontFamily: resolveFontFamilyCss(prefs.readingFont),
+                  fontSize: `${prefs.readingFontSize || 18}px`,
+                  lineHeight: `${Math.max((prefs.readingFontSize || 18) + 4, prefs.readingLineSpacingSp || 24)}px`,
+                }}
+              >
+                <p className="font-medium">নিজের লেখা, নিজের পৃথিবী</p>
+                <p className="mt-1 opacity-80">Every quiet page keeps a world alive.</p>
+              </div>
+
+              {/* Font Family (3x2 Grid) */}
+              <div className="mb-5">
+                <label className="text-xs font-semibold text-[var(--text-muted)]">Font Family</label>
+                <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {READING_FONT_CARDS.map((card) => {
+                    const selected = (prefs.readingFont || 'NOTO_SERIF_BENGALI') === card.key;
+                    const opt = AKHOR_FONT_OPTIONS.find((f) => f.key === card.key);
+                    return (
+                      <button
+                        key={card.key}
+                        type="button"
+                        onClick={() => void savePrefPatch({ readingFont: card.key })}
+                        className={`rounded-2xl border px-4 py-3 text-left transition ${
+                          selected
+                            ? 'border-2 border-[var(--primary)] bg-[var(--soft-surface)]/75'
+                            : 'border-[var(--border)] bg-[var(--elevated)] hover:border-[var(--primary)]/50'
+                        }`}
+                      >
+                        <div
+                          className={`text-sm font-semibold ${
+                            selected ? 'text-[var(--primary)]' : 'text-[var(--text-main)]'
+                          }`}
+                          style={{ fontFamily: opt?.cssFamily }}
+                        >
+                          {card.title}
+                        </div>
+                        <div className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          {card.subtitle}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Font Size (12–32 sp with - / badge / + and slider) */}
+              <div className="mb-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold">Font Size</div>
+                    <div className="text-xs text-[var(--text-muted)]">Default reader body size</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void savePrefPatch({
+                          readingFontSize: Math.max(12, (prefs.readingFontSize || 18) - 1),
+                        })
+                      }
+                      className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--elevated)] hover:bg-[var(--soft-surface)]"
+                      title="Decrease font size"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void savePrefPatch({ readingFontSize: 18 })}
+                      title="Reset to 18 sp"
+                      className="min-w-[62px] rounded-xl bg-[var(--soft-surface)] px-3 py-1.5 text-center text-xs font-bold text-[var(--primary)]"
+                    >
+                      {prefs.readingFontSize || 18} sp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void savePrefPatch({
+                          readingFontSize: Math.min(32, (prefs.readingFontSize || 18) + 1),
+                        })
+                      }
+                      className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--elevated)] hover:bg-[var(--soft-surface)]"
+                      title="Increase font size"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={12}
+                  max={32}
+                  step={1}
+                  value={prefs.readingFontSize || 18}
+                  onChange={(e) =>
+                    void savePrefPatch({ readingFontSize: Number(e.target.value) })
+                  }
+                  className="mt-3 h-1.5 w-full cursor-pointer accent-[var(--primary)]"
+                />
+              </div>
+
+              {/* Line Spacing (16–42 sp with - / tap-to-reset 24 sp / +, slider, and 3 presets) */}
+              <div className="mb-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold">Line Spacing</div>
+                    <div className="text-xs text-[var(--text-muted)]">
+                      Tap value to reset to 24 sp
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void savePrefPatch({
+                          readingLineSpacingSp: Math.max(
+                            16,
+                            (prefs.readingLineSpacingSp || 24) - 1,
+                          ),
+                        })
+                      }
+                      className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--elevated)] hover:bg-[var(--soft-surface)]"
+                      title="Decrease line spacing"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void savePrefPatch({
+                          readingLineSpacingSp: 24,
+                          readingLineHeight: 'NORMAL',
+                        })
+                      }
+                      title="Tap to reset to 24 sp"
+                      className="min-w-[62px] rounded-xl bg-[var(--soft-surface)] px-3 py-1.5 text-center text-xs font-bold text-[var(--primary)]"
+                    >
+                      {prefs.readingLineSpacingSp || 24} sp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void savePrefPatch({
+                          readingLineSpacingSp: Math.min(
+                            42,
+                            (prefs.readingLineSpacingSp || 24) + 1,
+                          ),
+                        })
+                      }
+                      className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--elevated)] hover:bg-[var(--soft-surface)]"
+                      title="Increase line spacing"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={16}
+                  max={42}
+                  step={1}
+                  value={prefs.readingLineSpacingSp || 24}
+                  onChange={(e) => {
+                    const sp = Number(e.target.value);
+                    const lh = sp <= 22 ? 'COMPACT' : sp >= 27 ? 'RELAXED' : 'NORMAL';
+                    void savePrefPatch({ readingLineSpacingSp: sp, readingLineHeight: lh });
+                  }}
+                  className="mt-3 h-1.5 w-full cursor-pointer accent-[var(--primary)]"
+                />
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ['COMPACT', 21, 'Compact (21 sp)'],
+                      ['NORMAL', 24, 'Normal (24 sp)'],
+                      ['RELAXED', 28, 'Relaxed (28 sp)'],
+                    ] as const
+                  ).map(([key, sp, label]) => {
+                    const active = (prefs.readingLineSpacingSp || 24) === sp;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() =>
+                          void savePrefPatch({ readingLineSpacingSp: sp, readingLineHeight: key })
+                        }
+                        className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                          active
+                            ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--surface)]'
+                            : 'border-[var(--border)] bg-[var(--elevated)] text-[var(--text-main)] hover:bg-[var(--soft-surface)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Reading Width (Narrow / Comfortable / Wide) */}
+              <div>
+                <label className="text-xs font-semibold text-[var(--text-muted)]">
+                  Reading Width
+                </label>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ['NARROW', 'Narrow'],
+                      ['COMFORTABLE', 'Comfortable'],
+                      ['WIDE', 'Wide'],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const active = (prefs.readingWidth || 'COMFORTABLE') === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => void savePrefPatch({ readingWidth: key })}
+                        className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                          active
+                            ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--surface)]'
+                            : 'border-[var(--border)] bg-[var(--elevated)] text-[var(--text-main)] hover:bg-[var(--soft-surface)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 3: ACCOUNT & PRIVATE BOOK LOCK */}
         {activeTab === 'SECURITY' && (
           <div className="space-y-6">
             <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow)]">

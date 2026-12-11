@@ -126,7 +126,7 @@ export function CreateBookModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-5xl rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-7 shadow-2xl"
+        className="flex min-h-[640px] w-full max-w-5xl flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-7 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
           <h2 className="serif-font text-2xl font-bold">
@@ -142,10 +142,10 @@ export function CreateBookModal({
         </div>
 
         {/* Balanced 50/50 2-Column Layout */}
-        <div className="mt-6 grid grid-cols-1 gap-8 md:grid-cols-2">
-          {/* LEFT COLUMN: Cover Preview + Text Fields */}
-          <div className="flex flex-col justify-between gap-3.5">
-            <div className="flex items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--elevated)] p-4">
+        <div className="mt-6 grid flex-1 grid-cols-1 gap-8 md:grid-cols-2">
+          {/* LEFT COLUMN: Expanded Cover Preview + Text Fields */}
+          <div className="flex flex-col gap-3.5">
+            <div className="flex flex-1 min-h-[235px] items-center gap-5 rounded-2xl border border-[var(--border)] bg-[var(--elevated)] p-5">
               <BookCoverCard
                 title={title || 'Untitled Story'}
                 subtitle={subtitle}
@@ -153,7 +153,7 @@ export function CreateBookModal({
                 coverTemplate={coverTemplate}
                 coverColorHex={coverColorHex}
                 coverImageUri={coverImageUri}
-                className="h-40 w-28 shrink-0"
+                className="h-52 w-36 shrink-0"
               />
               <div className="min-w-0 flex-1">
                 <h3 className="serif-font text-base font-bold">Book Cover</h3>
@@ -163,7 +163,7 @@ export function CreateBookModal({
                 <button
                   type="button"
                   onClick={() => setShowCoverDesigner(true)}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--soft-surface)]"
+                  className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--soft-surface)]"
                 >
                   <Palette className="h-3.5 w-3.5 text-[var(--primary)]" />
                   Customize Cover
@@ -198,7 +198,7 @@ export function CreateBookModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Short Description (optional)"
-              className="w-full flex-1 rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--elevated)] px-4 py-2.5 text-sm outline-none focus:border-[var(--primary)]"
             />
           </div>
 

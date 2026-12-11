@@ -37,6 +37,7 @@ export const COVER_TEMPLATES = [
   { key: 'BOTANICAL_PRINT', label: 'Botanical Art' },
   { key: 'MINIMAL_TYPE', label: 'Minimal Type' },
   { key: 'DUOTONE_ARCH', label: 'Duotone Arch' },
+  { key: 'CLASSIC_ARCH', label: 'Classic Arch' },
 ] as const;
 
 export const COVER_PALETTE = [

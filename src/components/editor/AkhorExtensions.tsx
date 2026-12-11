@@ -25,7 +25,8 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
   const wrapMode = (node.attrs.wrapMode as WrapMode) || 'BREAK';
   const customWidthPx = node.attrs.customWidthPx ? Number(node.attrs.customWidthPx) : null;
 
-  const [menuOpen, setMenuOpen] = useState(selected);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const prevSelectedRef = useRef(selected);
   const [editingCaption, setEditingCaption] = useState(false);
   const [captionDraft, setCaptionDraft] = useState(caption);
   const imageBoxRef = useRef<HTMLDivElement | null>(null);
@@ -34,10 +35,13 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
-    setMenuOpen(selected);
-    if (!selected) {
+    if (selected && !prevSelectedRef.current) {
+      setMenuOpen(true);
+    } else if (!selected) {
+      setMenuOpen(false);
       setEditingCaption(false);
     }
+    prevSelectedRef.current = selected;
   }, [selected]);
 
   useEffect(() => {
@@ -324,7 +328,13 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
 
           <button
             type="button"
-            onClick={() => deleteNode()}
+            onClick={() => {
+              const onRemove = extension.options?.onRemoveImage as
+                | ((imgSrc: string) => void)
+                | undefined;
+              deleteNode();
+              if (src) onRemove?.(src);
+            }}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--error)] hover:bg-[var(--error)]/10"
           >
             <Trash2 className="h-3 w-3" />
@@ -339,6 +349,7 @@ function AkhorImageNodeView({ node, updateAttributes, deleteNode, selected, exte
 
 export interface AkhorImageOptions extends ImageOptions {
   onRequestReplaceImage?: (update: (attrs: Record<string, unknown>) => void) => void;
+  onRemoveImage?: (src: string) => void;
 }
 
 export const AkhorImageExtension = Image.extend<AkhorImageOptions>({
@@ -352,6 +363,7 @@ export const AkhorImageExtension = Image.extend<AkhorImageOptions>({
       allowBase64: true,
       HTMLAttributes: {},
       onRequestReplaceImage: undefined,
+      onRemoveImage: undefined,
     };
   },
   addAttributes() {

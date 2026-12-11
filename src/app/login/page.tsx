@@ -8,6 +8,7 @@ import {
   createOrRefreshSession,
   createQrLoginSession,
   getQrLoginStatus,
+  rotateWebDeviceId,
   WEB_SESSION_TOKEN_KEY,
 } from '@/lib/api/client';
 import { signInWithGooglePopup } from '@/lib/firebase';
@@ -61,8 +62,14 @@ export default function LoginPage() {
       try {
         const res = await getQrLoginStatus(qrSession.sessionId);
         if (res.status === 'APPROVED' && res.webToken && res.user) {
+          rotateWebDeviceId();
           localStorage.setItem(WEB_SESSION_TOKEN_KEY, res.webToken);
-          setSession(res.user, res.preferences || null);
+          try {
+            const session = await createOrRefreshSession(res.webToken);
+            setSession(session.user, session.preferences);
+          } catch {
+            setSession(res.user, res.preferences || null);
+          }
           router.replace('/');
         } else if (res.status === 'EXPIRED') {
           void initQrSession();
@@ -94,6 +101,7 @@ export default function LoginPage() {
     setErrorMsg(null);
     setLoadingGoogle(true);
     try {
+      rotateWebDeviceId();
       const { idToken } = await signInWithGooglePopup();
       const session = await createOrRefreshSession(idToken);
       setSession(session.user, session.preferences);

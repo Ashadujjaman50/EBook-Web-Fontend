@@ -188,7 +188,15 @@ function ReaderPageContent() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-5 py-10">
+      <main
+        className={`mx-auto px-5 py-10 ${
+          preferences?.readingWidth === 'NARROW'
+            ? 'max-w-xl'
+            : preferences?.readingWidth === 'WIDE'
+              ? 'max-w-5xl'
+              : 'max-w-3xl'
+        }`}
+      >
         {isLoading ? (
           <p className="text-center text-sm opacity-70">লোড হচ্ছে...</p>
         ) : book?.isLocked && user?.lockModeEnabled && !unlockedPrivate ? (
@@ -222,8 +230,9 @@ function ReaderPageContent() {
             style={{
               fontFamily: resolveFontFamilyCss(preferences?.readingFont),
               fontSize: `${preferences?.readingFontSize || 18}px`,
-              lineHeight:
-                preferences?.readingLineHeight === 'COMPACT'
+              lineHeight: preferences?.readingLineSpacingSp
+                ? `${Math.max((preferences.readingFontSize || 18) + 4, preferences.readingLineSpacingSp)}px`
+                : preferences?.readingLineHeight === 'COMPACT'
                   ? 1.5
                   : preferences?.readingLineHeight === 'RELAXED'
                     ? 2.1

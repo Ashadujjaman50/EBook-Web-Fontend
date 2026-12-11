@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
+  ArchiveRestore,
   ArrowLeft,
   BookOpen,
   Check,
@@ -306,6 +307,27 @@ export default function BookDetailsPage() {
           <span>{shareError}</span>
           <button type="button" onClick={() => setShareError(null)} className="ml-3">
             <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {book?.status === 'ARCHIVED' && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--primary)]/35 bg-[var(--soft-surface)]/55 px-4 py-3 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-[var(--text-main)]">
+            <Archive className="h-4 w-4 text-[var(--primary)]" />
+            <span>
+              এই বইটি আর্কাইভ করা আছে — এটি আপনার অ্যাক্টিভ লাইব্রেরির বদলে <strong>Archived</strong>{' '}
+              ট্যাবে সংরক্ষিত আছে।
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={busyAction}
+            onClick={() => void handleToggleArchiveBook()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--surface)] hover:bg-[var(--primary-hover)] disabled:opacity-60"
+          >
+            <ArchiveRestore className="h-3.5 w-3.5" />
+            <span>{busyAction ? 'Restoring...' : 'Restore to Library'}</span>
           </button>
         </div>
       )}

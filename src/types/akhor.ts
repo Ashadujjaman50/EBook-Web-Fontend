@@ -104,6 +104,7 @@ export interface ImageAsset {
   fileSizeBytes: number;
   storageKey?: string | null;
   remoteUrl?: string | null;
+  isDeleted?: boolean;
   version: number;
   createdAt: number;
   updatedAt: number;

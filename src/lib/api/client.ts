@@ -1,5 +1,7 @@
 import { resolveDefaultPlateUrl } from '@/lib/defaultPlates';
 import { getFirebaseAuth } from '@/lib/firebase';
+import { compressImageForUpload } from '@/lib/imageCompress';
+import { clearAllLocalCache } from '@/lib/localCache';
 import type {
   Book,
   Chapter,
@@ -17,6 +19,15 @@ export const API_BASE_URL = (
 
 export const WEB_SESSION_TOKEN_KEY = 'akhor_web_session_token';
 export const WEB_DEVICE_ID_KEY = 'akhor_web_device_id';
+export const DEVICE_REVOKED_EVENT = 'akhor:device-revoked';
+
+export function rotateWebDeviceId(): string {
+  const freshId = `web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(WEB_DEVICE_ID_KEY, freshId);
+  }
+  return freshId;
+}
 
 export interface DeviceSession {
   deviceId: string;
@@ -101,6 +112,9 @@ async function requestJson<T>(
     const text = await res.text().catch(() => '');
     if (res.status === 401 && text.includes('DEVICE_REVOKED') && typeof window !== 'undefined') {
       localStorage.removeItem(WEB_SESSION_TOKEN_KEY);
+      localStorage.removeItem(WEB_DEVICE_ID_KEY);
+      clearAllLocalCache();
+      window.dispatchEvent(new CustomEvent(DEVICE_REVOKED_EVENT));
     }
     throw new Error(text || `HTTP ${res.status}`);
   }
@@ -241,11 +255,13 @@ export async function uploadMediaFile(
   meta: { bookId?: string; chapterId?: string; fileName?: string } = {},
 ): Promise<ImageAsset & { publicUrl?: string }> {
   const authHeader = await getAuthHeader();
-  const form = new FormData();
-  const fileName =
+  const rawName =
     meta.fileName || (file instanceof File ? file.name : `image_${Date.now()}.png`);
-  form.append('file', file, fileName);
-  form.append('fileName', fileName);
+  const prepared = await compressImageForUpload(file, rawName);
+
+  const form = new FormData();
+  form.append('file', prepared.blob, prepared.fileName);
+  form.append('fileName', prepared.fileName);
   if (meta.bookId) form.append('bookId', meta.bookId);
   if (meta.chapterId) form.append('chapterId', meta.chapterId);
 
@@ -261,6 +277,43 @@ export async function uploadMediaFile(
   }
   const data = await res.json();
   return data.asset || data;
+}
+
+export async function deleteMediaAsset(assetId: string): Promise<{ asset: ImageAsset }> {
+  return requestJson<{ asset: ImageAsset }>(`/api/media/${encodeURIComponent(assetId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function extractMediaAssetIdFromUrl(
+  url?: string | null,
+  assets?: ImageAsset[],
+): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith('drawable://') ||
+    trimmed.startsWith('/assets/plates/') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return null;
+  }
+
+  if (assets && assets.length > 0) {
+    const matched = assets.find((a) => {
+      if (a.isDeleted) return false;
+      if (a.remoteUrl && (a.remoteUrl === trimmed || trimmed.endsWith(a.remoteUrl))) return true;
+      if (a.storageKey && trimmed.includes(a.storageKey)) return true;
+      return false;
+    });
+    if (matched) return matched.id;
+  }
+
+  // Fallback: extract assetId from /media/<uid>/<assetId>.<ext>
+  const m = trimmed.match(/\/media\/[^/]+\/([^/?#]+?)(?:\.[a-zA-Z0-9]+)?(?:[?#]|$)/);
+  return m ? decodeURIComponent(m[1]) : null;
 }
 
 export function resolveMediaUrl(uri?: string | null): string {

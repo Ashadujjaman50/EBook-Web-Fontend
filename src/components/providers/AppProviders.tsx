@@ -3,8 +3,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createOrRefreshSession, pullSyncData, WEB_SESSION_TOKEN_KEY } from '@/lib/api/client';
-import { getFirebaseAuth } from '@/lib/firebase';
+import {
+  createOrRefreshSession,
+  DEVICE_REVOKED_EVENT,
+  pullSyncData,
+  WEB_SESSION_TOKEN_KEY,
+} from '@/lib/api/client';
+import { getFirebaseAuth, signOutFirebase } from '@/lib/firebase';
 import {
   clearAllLocalCache,
   readCachedSession,
@@ -82,7 +87,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [queryClient]);
 
-  // 3. Verify & refresh auth session silently in the background
+  // 3. Handle remote device revocation cleanly (sign out Firebase + clear stale session)
+  useEffect(() => {
+    const onRevoked = () => {
+      clearAllLocalCache();
+      queryClient.clear();
+      setSession(null, null);
+      setAuthReady(true);
+      void signOutFirebase().catch(() => {});
+    };
+    window.addEventListener(DEVICE_REVOKED_EVENT, onRevoked);
+    return () => window.removeEventListener(DEVICE_REVOKED_EVENT, onRevoked);
+  }, [queryClient, setAuthReady, setSession]);
+
+  // 4. Verify & refresh auth session silently in the background
   useEffect(() => {
     const auth = getFirebaseAuth();
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
@@ -111,7 +129,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         const session = await createOrRefreshSession(token);
         setSession(session.user, session.preferences);
         writeCachedSession(session.user, session.preferences);
-      } catch {
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('DEVICE_REVOKED')) {
+          clearAllLocalCache();
+          queryClient.clear();
+          setSession(null, null);
+          await signOutFirebase().catch(() => {});
+          return;
+        }
         const cached = readCachedSession();
         if (cached?.user?.uid === fbUser.uid) {
           setSession(cached.user, cached.preferences);
